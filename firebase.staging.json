@@ -1,0 +1,24 @@
+{
+  "hosting": {
+    "site": "nuleeo-staging",
+    "public": "dist/app",
+    "ignore": ["firebase.json", "firebase.staging.json", "**/.*", "**/node_modules/**", "**/*.map"],
+    "rewrites": [
+      {
+        "source": "/api/**",
+        "run": { "serviceId": "staging-nuleeo", "region": "us-east4" }
+      },
+      { "source": "**", "destination": "/index.html" }
+    ],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [{ "key": "Cache-Control", "value": "no-cache, max-age=0, must-revalidate" }]
+      },
+      {
+        "source": "**/assets/**",
+        "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+      }
+    ]
+  }
+}

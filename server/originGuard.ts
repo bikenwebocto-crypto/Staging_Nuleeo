@@ -35,6 +35,15 @@ const ALLOWED_HOSTS = new Set([
   "platform.oliowallet.com",
   "oliowallet.com",
   "www.oliowallet.com",
+  // Nuleeo Firebase Hosting sites (see .firebaserc / firebase.staging.json).
+  "nuleeo-app.web.app",
+  "nuleeo-app.firebaseapp.com",
+  "nuleeo-platform.web.app",
+  "nuleeo-platform.firebaseapp.com",
+  "nuleeo-landing.web.app",
+  "nuleeo-landing.firebaseapp.com",
+  "nuleeo-staging.web.app",
+  "nuleeo-staging.firebaseapp.com",
   // Dev origins (Vite dev server + local Functions emulator host).
   "localhost",
   "127.0.0.1",

@@ -43,9 +43,12 @@ export function RoleSelectionModal() {
   // not an impersonated session.
   const [impersonated, setImpersonated] = useState<boolean | null>(null);
 
+  const [tokenCheckFailed, setTokenCheckFailed] = useState(false);
+
   useEffect(() => {
     let cancelled = false;
     setImpersonated(null);
+    setTokenCheckFailed(false);
     if (!firebaseUser) return;
     firebaseUser
       .getIdTokenResult()
@@ -55,6 +58,7 @@ export function RoleSelectionModal() {
       .catch(() => {
         // Leave null — fail closed (modal hidden) rather than risk an
         // impersonating admin answering on the user's behalf.
+        if (!cancelled) setTokenCheckFailed(true);
       });
     return () => {
       cancelled = true;
@@ -62,6 +66,17 @@ export function RoleSelectionModal() {
   }, [firebaseUser]);
 
   const open = !dismissed && impersonated === false && profile?.needsRoleSelection === true;
+
+  // Opaque cover behind the dialog so a brand-new user never sees the dashboard
+  // before choosing. Shown from the moment the profile says a choice is needed
+  // (including while the impersonation check is still resolving, so there's no
+  // flash). Not shown for impersonated sessions or if the token check failed —
+  // in those cases the modal is hidden and the page must stay usable.
+  const cover =
+    !dismissed &&
+    profile?.needsRoleSelection === true &&
+    impersonated !== true &&
+    !tokenCheckFailed;
 
   async function choose(role: RoleChoice) {
     if (saving) return;
@@ -82,7 +97,9 @@ export function RoleSelectionModal() {
       setDismissed(true);
       setLocation(role === "owner" ? "/owner" : "/tenant");
     } catch (err: any) {
-      setError(err?.message ?? "Could not save your choice. Please try again.");
+      // apiRequest throws `"<status>: <body>"`; never show that raw string.
+      console.error("RoleSelectionModal: save failed", err);
+      setError("We couldn't save your choice. Please check your connection and try again.");
     } finally {
       setSaving(null);
     }
@@ -104,79 +121,84 @@ export function RoleSelectionModal() {
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-md rounded-2xl p-0 overflow-hidden">
-        <div className="p-5 pb-0">
-          <DialogHeader>
-            <DialogTitle className="text-foreground text-lg">Welcome to Nuleeo</DialogTitle>
-            <DialogDescription>
-              Tell us how you&apos;ll use Nuleeo and we&apos;ll take you to the right place.
-            </DialogDescription>
-          </DialogHeader>
-        </div>
+    <>
+      {cover && <div aria-hidden className="fixed inset-0 z-[150] bg-background" />}
+      <Dialog open={open} onOpenChange={handleOpenChange}>
+        <DialogContent className="sm:max-w-md rounded-2xl p-0 overflow-hidden">
+          <div className="p-5 pb-0">
+            <DialogHeader>
+              <DialogTitle className="text-foreground text-lg">Welcome to Nuleeo</DialogTitle>
+              <DialogDescription>
+                Tell us how you&apos;ll use Nuleeo and we&apos;ll take you to the right place.
+              </DialogDescription>
+            </DialogHeader>
+          </div>
 
-        <div className="px-5 pb-5 pt-4 space-y-3">
-          <button
-            onClick={() => choose("owner")}
-            disabled={saving !== null}
-            className="w-full bg-card border border-border rounded-2xl p-4 flex items-center gap-4 text-left hover:bg-muted/50 transition disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            <div className="w-11 h-11 rounded-full bg-muted flex items-center justify-center shrink-0">
-              <Building2 size={20} className="text-foreground" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="text-sm font-semibold text-foreground">I&apos;m a property owner</div>
-              <div className="text-xs text-muted-foreground mt-0.5">
-                Manage properties, collect rent and track income
+          <div className="px-5 pb-5 pt-4 space-y-3">
+            <button
+              onClick={() => choose("owner")}
+              disabled={saving !== null}
+              className="w-full bg-card border border-border rounded-2xl p-4 flex items-center gap-4 text-left hover:bg-muted/50 transition disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              <div className="w-11 h-11 rounded-full bg-muted flex items-center justify-center shrink-0">
+                <Building2 size={20} className="text-foreground" />
               </div>
-            </div>
-            {saving === "owner" ? (
-              <Loader2 size={16} className="animate-spin text-muted-foreground shrink-0" />
-            ) : (
-              <ChevronRight size={16} className="text-muted-foreground shrink-0" />
-            )}
-          </button>
-
-          <button
-            onClick={() => choose("tenant")}
-            disabled={saving !== null}
-            className="w-full bg-card border border-border rounded-2xl p-4 flex items-center gap-4 text-left hover:bg-muted/50 transition disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            <div className="w-11 h-11 rounded-full bg-muted flex items-center justify-center shrink-0">
-              <KeyRound size={20} className="text-foreground" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="text-sm font-semibold text-foreground">I&apos;m a tenant</div>
-              <div className="text-xs text-muted-foreground mt-0.5">
-                Pay rent, track agreements and message your landlord
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-semibold text-foreground">
+                  I&apos;m a property owner
+                </div>
+                <div className="text-xs text-muted-foreground mt-0.5">
+                  Manage properties, collect rent and track income
+                </div>
               </div>
-            </div>
-            {saving === "tenant" ? (
-              <Loader2 size={16} className="animate-spin text-muted-foreground shrink-0" />
-            ) : (
-              <ChevronRight size={16} className="text-muted-foreground shrink-0" />
-            )}
-          </button>
+              {saving === "owner" ? (
+                <Loader2 size={16} className="animate-spin text-muted-foreground shrink-0" />
+              ) : (
+                <ChevronRight size={16} className="text-muted-foreground shrink-0" />
+              )}
+            </button>
 
-          {error && (
-            <p role="alert" className="text-xs text-destructive text-center">
-              {error}
+            <button
+              onClick={() => choose("tenant")}
+              disabled={saving !== null}
+              className="w-full bg-card border border-border rounded-2xl p-4 flex items-center gap-4 text-left hover:bg-muted/50 transition disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              <div className="w-11 h-11 rounded-full bg-muted flex items-center justify-center shrink-0">
+                <KeyRound size={20} className="text-foreground" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-semibold text-foreground">I&apos;m a tenant</div>
+                <div className="text-xs text-muted-foreground mt-0.5">
+                  Pay rent, track agreements and message your landlord
+                </div>
+              </div>
+              {saving === "tenant" ? (
+                <Loader2 size={16} className="animate-spin text-muted-foreground shrink-0" />
+              ) : (
+                <ChevronRight size={16} className="text-muted-foreground shrink-0" />
+              )}
+            </button>
+
+            {error && (
+              <p role="alert" className="text-xs text-destructive text-center">
+                {error}
+              </p>
+            )}
+
+            <button
+              onClick={dismiss}
+              disabled={saving !== null}
+              className="w-full py-2 text-sm text-muted-foreground hover:text-foreground transition disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              Skip for now — continue as tenant
+            </button>
+
+            <p className="text-xs text-muted-foreground text-center">
+              You can activate Landlord View anytime from Settings.
             </p>
-          )}
-
-          <button
-            onClick={dismiss}
-            disabled={saving !== null}
-            className="w-full py-2 text-sm text-muted-foreground hover:text-foreground transition disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            Skip for now — continue as tenant
-          </button>
-
-          <p className="text-xs text-muted-foreground text-center">
-            You can activate Landlord View anytime from Settings.
-          </p>
-        </div>
-      </DialogContent>
-    </Dialog>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

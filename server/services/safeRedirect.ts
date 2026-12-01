@@ -18,6 +18,13 @@ const PROD_HOSTS = new Set([
   "platform.oliowallet.com",
   "oliowallet.com",
   "www.oliowallet.com",
+  // Nuleeo Firebase Hosting sites — keep in sync with server/originGuard.ts.
+  "nuleeo-app.web.app",
+  "nuleeo-app.firebaseapp.com",
+  "nuleeo-platform.web.app",
+  "nuleeo-platform.firebaseapp.com",
+  "nuleeo-landing.web.app",
+  "nuleeo-landing.firebaseapp.com",
 ]);
 
 function publicAppHost(): string | null {

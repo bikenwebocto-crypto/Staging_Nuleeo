@@ -6,13 +6,13 @@
     "olio-wallet": {
       "hosting": {
         "landing": [
-          "olio-wallet"
-        ],
-        "platform": [
-          "oliowallet-platform"
+          "nuleeo-landing"
         ],
         "app": [
-          "oliowallet-app"
+          "nuleeo-app"
+        ],
+        "platform": [
+          "nuleeo-platform"
         ]
       }
     }

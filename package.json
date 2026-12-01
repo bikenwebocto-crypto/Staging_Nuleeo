@@ -10,6 +10,7 @@
     "dev:platform": "vite dev --config client/platform/vite.config.ts",
     "build:landing": "vite build --config client/landing/vite.config.ts",
     "build:app": "vite build --config client/app/vite.config.ts",
+    "deploy:staging": "npm run build:app && firebase deploy --only hosting --project nuleeo-staging --config firebase.staging.json",
     "build:platform": "vite build --config client/platform/vite.config.ts",
     "build:server": "tsx script/build.ts",
     "build": "npm run build:landing && npm run build:app && npm run build:platform && npm run build:server",
