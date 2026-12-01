@@ -31,6 +31,7 @@ import { DARK_CARD, PILL_SOLID } from "@/components/owner/property/ui";
 import { RecordActivityDialog } from "@/components/owner/RecordActivityDialog";
 import { useActivePortfolio } from "@/lib/activePortfolio";
 import { downloadCsv, parseBankCsv, type ParsedStatement } from "@/lib/bankCsv";
+import { parseBankPdf } from "@/lib/bankPdf";
 import {
   useImportTransactions,
   useOwnerLedgerTransactions,
@@ -649,15 +650,21 @@ function ImportPanel({ canEdit, onDone }: { canEdit: boolean; onDone: () => void
     if (!f) return;
     setResult(null);
     setFileName(f.name);
-    if (!/\.(csv|txt|tsv)$/i.test(f.name)) {
-      setParsed({ movements: [], skipped: 0, error: "Please upload a CSV export from your bank." });
+    const isPdf = /\.pdf$/i.test(f.name) || f.type === "application/pdf";
+    if (!isPdf && !/\.(csv|txt|tsv)$/i.test(f.name)) {
+      setParsed({
+        movements: [],
+        skipped: 0,
+        error: "Please upload a CSV or PDF statement from your bank.",
+      });
       return;
     }
-    if (f.size > 5 * 1024 * 1024) {
-      setParsed({ movements: [], skipped: 0, error: "File is larger than 5 MB." });
+    const maxMb = isPdf ? 15 : 5;
+    if (f.size > maxMb * 1024 * 1024) {
+      setParsed({ movements: [], skipped: 0, error: `File is larger than ${maxMb} MB.` });
       return;
     }
-    setParsed(parseBankCsv(await f.text()));
+    setParsed(isPdf ? await parseBankPdf(await f.arrayBuffer()) : parseBankCsv(await f.text()));
   };
 
   const submit = async () => {
@@ -695,7 +702,8 @@ function ImportPanel({ canEdit, onDone }: { canEdit: boolean; onDone: () => void
       <div>
         <h2 className="text-base font-medium">Import a bank statement</h2>
         <p className="mt-1 text-xs text-[#A3A7AB]">
-          CSV with a date column, a description, and either a signed Amount or Debit/Credit columns.
+          CSV or text-based PDF statement with a date column, a description, and either a signed
+          Amount or Debit/Credit columns. PDFs are read on your device and never uploaded.
           Re-importing the same statement is safe: duplicates are skipped, and lines that match
           payments already recorded are offered under Reconciliation instead of being added twice.
         </p>
@@ -704,7 +712,7 @@ function ImportPanel({ canEdit, onDone }: { canEdit: boolean; onDone: () => void
       <input
         ref={fileRef}
         type="file"
-        accept=".csv,.tsv,.txt,text/csv"
+        accept=".csv,.tsv,.txt,.pdf,text/csv,application/pdf"
         className="hidden"
         onChange={onFile}
       />
@@ -714,7 +722,7 @@ function ImportPanel({ canEdit, onDone }: { canEdit: boolean; onDone: () => void
         className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[#3A4346] px-6 py-10 text-sm text-[#A3A7AB] hover:border-[#6FD3C9] hover:text-[#F4F4F2]"
       >
         <Upload size={20} />
-        {fileName ? `Selected: ${fileName} — choose another` : "Choose a CSV file"}
+        {fileName ? `Selected: ${fileName} — choose another` : "Choose a CSV or PDF file"}
       </button>
 
       {parsed?.error ? <p className="text-sm text-[#FF6B6B]">{parsed.error}</p> : null}
@@ -730,6 +738,18 @@ function ImportPanel({ canEdit, onDone }: { canEdit: boolean; onDone: () => void
               </span>
             ) : null}
           </p>
+          {parsed.skippedSamples?.length ? (
+            <details className="text-xs text-[#A3A7AB]">
+              <summary className="cursor-pointer">Show skipped rows</summary>
+              <ul className="mt-1 list-disc pl-5">
+                {parsed.skippedSamples.map((s, i) => (
+                  <li key={i} className="break-all">
+                    {s}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
           {parsed.movements.length ? (
             <div className="overflow-x-auto rounded-xl bg-[#111618]">
               <table className="w-full text-xs">

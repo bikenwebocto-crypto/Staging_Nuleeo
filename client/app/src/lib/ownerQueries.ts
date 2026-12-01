@@ -287,6 +287,7 @@ export interface BankMovementUpload {
   amount: number;
   description: string;
   currency?: string;
+  movementId?: string;
 }
 
 export interface TransactionImportResult {
