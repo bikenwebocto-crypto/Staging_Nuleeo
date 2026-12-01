@@ -132,8 +132,33 @@ export function registerProfileRoutes(app: Express): void {
         const e = err as { code?: number | string; message?: string };
         const alreadyExists = e?.code === 6 || /ALREADY_EXISTS/i.test(String(e?.message ?? ""));
         if (!alreadyExists) throw err;
-        const snap = await ref.get();
-        return res.json(snap.data());
+        // The doc may be a real profile written by a concurrent /api/me (the
+        // normal "loser" case) OR a partial stub: a merge-write from another
+        // endpoint (e.g. the heartbeat the client fires the instant it signs
+        // in) can create the doc before we do. A stub has no `joinedAt`/roles,
+        // so it would never get needsRoleSelection/consent/portfolioId and the
+        // user would silently skip the role prompt. Complete it atomically.
+        let provisioned = false;
+        const finalDoc = await db().runTransaction(async (tx) => {
+          const s = await tx.get(ref);
+          const existing = (s.data() ?? {}) as Partial<User>;
+          if (existing.joinedAt && existing.roles) return existing;
+          provisioned = true;
+          const merged = { ...created, ...existing, ...created } as User;
+          // Keep harmless stub fields (e.g. lastSeenAt) but force the
+          // provisioning fields from `created`.
+          if (existing.lastSeenAt) merged.lastSeenAt = existing.lastSeenAt;
+          tx.set(ref, merged, { merge: true });
+          return merged;
+        });
+        if (!provisioned) return res.json(finalDoc);
+        await notifyStaff({
+          title: "New Nuleeo signup",
+          message: created.email || "A new user joined Nuleeo.",
+          url: "https://platform.oliowallet.com/admin/users",
+        });
+        await linkPendingTenancies(uid, email);
+        return res.json(finalDoc);
       }
 
       // Tell platform staff a new user just signed up. Best-effort (notifyStaff
@@ -261,12 +286,15 @@ export function registerProfileRoutes(app: Express): void {
       return res.status(204).end();
     }
     try {
-      await db()
-        .collection(COL.users)
-        .doc(uid)
-        .set({ lastSeenAt: new Date().toISOString() }, { merge: true });
+      // update(), not set(merge): a heartbeat must NEVER create the user doc.
+      // On a brand-new signup it races the first /api/me, and a stub doc
+      // created here makes /api/me skip provisioning (no roles, no
+      // needsRoleSelection). No doc yet → nothing to touch.
+      await db().collection(COL.users).doc(uid).update({ lastSeenAt: new Date().toISOString() });
       res.status(204).end();
     } catch (err: unknown) {
+      const code = (err as { code?: number | string })?.code;
+      if (code === 5 || code === "not-found") return res.status(204).end();
       // Heartbeat is best-effort — never surface a 500 to the client; just
       // log and 204 so the next tick can retry.
       logWarn("heartbeat.failed", { uid, err: String(err).slice(0, 200) });

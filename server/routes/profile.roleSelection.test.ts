@@ -97,6 +97,17 @@ const fakeDb = {
       },
     };
   },
+  async runTransaction<T>(fn: (tx: unknown) => Promise<T>): Promise<T> {
+    const tx = {
+      get: (ref: { get: () => Promise<unknown> }) => ref.get(),
+      set: (
+        ref: { set: (d: Row, o?: { merge?: boolean }) => Promise<void> },
+        d: Row,
+        o?: { merge?: boolean },
+      ) => void ref.set(d, o),
+    };
+    return fn(tx);
+  },
   batch() {
     return {
       update(ref: { set: (d: Row, o?: { merge?: boolean }) => Promise<void> }, data: Row) {
@@ -199,6 +210,21 @@ describe("post-signup role prompt flag", () => {
     expect(res.body.portfolioId).toBe("OLIO-WINNER1");
     expect(store.users.get("new-uid")?.portfolioId).toBe("OLIO-WINNER1");
     expect(staffNotifications).toHaveLength(0);
+  });
+
+  it("completes a partial stub doc (e.g. created by an early heartbeat) instead of returning it", async () => {
+    // A merge-write from another endpoint created the doc before /api/me's
+    // create(); the stub has no roles/joinedAt, so it must still be provisioned.
+    store.users.set("new-uid", { lastSeenAt: "2026-06-10T00:00:00.000Z" });
+
+    const res = await request(makeApp()).get("/api/me");
+
+    expect(res.status).toBe(200);
+    expect(res.body.needsRoleSelection).toBe(true);
+    expect(res.body.roles).toEqual(["tenant"]);
+    expect(res.body.lastSeenAt).toBe("2026-06-10T00:00:00.000Z");
+    expect(store.users.get("new-uid")?.needsRoleSelection).toBe(true);
+    expect(staffNotifications).toHaveLength(1);
   });
 
   it("records fresh proof-of-consent at the current version on re-accept", async () => {
