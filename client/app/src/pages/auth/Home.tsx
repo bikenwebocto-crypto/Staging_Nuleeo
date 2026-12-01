@@ -164,10 +164,21 @@ function ErrorText({ children }: { children: string }) {
   );
 }
 
+// Keep in sync with RoleSelectionModal.
+const SIGNUP_ROLE_KEY = "nuleeo.signupRole";
+
 export default function Home() {
   const [, setLocation] = useLocation();
   const { refreshProfile } = useAuth();
   const { toast } = useToast();
+  // Owner-specific entry point (e.g. /auth?role=owner from marketing). Remember
+  // the intent across the signup/OAuth round trip; RoleSelectionModal consumes
+  // it for brand-new accounts only, so existing users signing in are unaffected.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("role") === "owner") {
+      sessionStorage.setItem(SIGNUP_ROLE_KEY, "owner");
+    }
+  }, []);
   const [step, setStep] = useState<Step>("welcome");
   // 1 = sliding forward (push), -1 = sliding back (pop). Drives the motion
   // variants so transitions feel like a real navigation stack.

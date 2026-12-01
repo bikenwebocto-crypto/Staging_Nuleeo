@@ -28,6 +28,9 @@ import { apiRequest } from "@ui/lib/queryClient";
 
 type RoleChoice = "owner" | "tenant";
 
+// Set by the auth page when signup came from /auth?role=owner.
+const SIGNUP_ROLE_KEY = "nuleeo.signupRole";
+
 export function RoleSelectionModal() {
   const { firebaseUser, profile, refreshProfile } = useAuth();
   const [, setLocation] = useLocation();
@@ -115,6 +118,22 @@ export function RoleSelectionModal() {
       .catch(() => {});
     setLocation("/tenant");
   }
+
+  // Owner-specific signup link (/auth?role=owner): answer the prompt for them.
+  // Only acts on brand-new accounts (open === true); otherwise the stale intent
+  // is dropped once the profile has loaded.
+  useEffect(() => {
+    if (!profile) return;
+    const intent = sessionStorage.getItem(SIGNUP_ROLE_KEY);
+    if (!intent) return;
+    if (!open) {
+      if (profile.needsRoleSelection !== true) sessionStorage.removeItem(SIGNUP_ROLE_KEY);
+      return;
+    }
+    sessionStorage.removeItem(SIGNUP_ROLE_KEY);
+    if (intent === "owner") void choose("owner");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, profile]);
 
   function handleOpenChange(next: boolean) {
     if (!next) dismiss();
