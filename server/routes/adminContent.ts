@@ -53,6 +53,7 @@ const MARKETPLACE_TAGS = new Set<MarketplaceListingTag>([
 // (the Ticket.category + TicketPriority unions); these arrays just
 // echo it for runtime validation.
 const TICKET_CATEGORIES: Ticket["category"][] = [
+  "feature",
   "billing",
   "technical",
   "account",

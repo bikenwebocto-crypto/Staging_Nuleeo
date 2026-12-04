@@ -41,6 +41,8 @@ export interface DesktopSidebarProps {
   // Optional slot rendered above the social links (e.g. switch-mode button
   // on the user app).
   bottomSlot?: ReactNode;
+  // Optional slot rendered between the nav and the plan badge.
+  abovePlanSlot?: ReactNode;
   // Fired on nav item hover/focus — the user app uses this to prefetch the
   // route's data so navigation feels instant.
   onItemHover?: (path: string) => void;
@@ -62,6 +64,7 @@ export function DesktopSidebar({
   brandHref,
   topSlot,
   bottomSlot,
+  abovePlanSlot,
   onItemHover,
   currentPlan,
   className,
@@ -186,6 +189,8 @@ export function DesktopSidebar({
               );
             })}
         </nav>
+
+        {abovePlanSlot && <div className="pt-3">{abovePlanSlot}</div>}
 
         {role === "owner" && (
           <div className="mt-auto pt-6 border-t border-border">

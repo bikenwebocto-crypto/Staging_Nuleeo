@@ -244,6 +244,8 @@ const EXPECTED: Array<[string, string]> = [
   ["POST", "/api/entities/:id/unarchive"],
   ["PUT", "/api/entities/:id/shareholders"],
   ["POST", "/api/tickets"],
+  ["POST", "/api/tickets/screenshot/finalize"],
+  ["POST", "/api/tickets/screenshot/upload-url"],
   ["POST", "/api/u/:token"],
   ["POST", "/api/webhooks/resend"],
   ["POST", "/api/webhooks/stripe"],

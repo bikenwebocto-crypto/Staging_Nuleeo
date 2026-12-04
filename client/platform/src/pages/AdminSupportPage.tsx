@@ -201,6 +201,7 @@ export default function AdminSupportPage() {
               <span className="px-2 py-0.5 bg-secondary rounded text-xs">
                 {selectedTicket.category}
               </span>
+              {selectedTicket.area && <span>{selectedTicket.area}</span>}
             </div>
           </div>
 
@@ -210,6 +211,16 @@ export default function AdminSupportPage() {
             <div className="flex justify-start">
               <div className="max-w-[70%] rounded-xl p-3 bg-card border border-border">
                 <p className="text-sm">{selectedTicket.description}</p>
+                {selectedTicket.screenshotUrl && (
+                  <a
+                    href={selectedTicket.screenshotUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2 inline-block text-xs font-medium text-primary hover:underline"
+                  >
+                    View screenshot
+                  </a>
+                )}
                 <p className="text-[10px] mt-1 text-muted-foreground">
                   {formatDateTime(selectedTicket.createdAt)}
                 </p>

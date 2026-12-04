@@ -2392,7 +2392,7 @@ export interface Ticket {
   subject: string;
   userId: string;
   userEmail: string;
-  category: "billing" | "technical" | "account" | "general" | "property";
+  category: "billing" | "technical" | "account" | "general" | "property" | "feature";
   priority: TicketPriority;
   status: TicketStatus;
   createdAt: string;
@@ -2403,6 +2403,9 @@ export interface Ticket {
   // For property-category tickets: where the issue was reported from.
   propertyId?: string;
   unitId?: string;
+  // For feature requests: the product area and an optional screenshot.
+  area?: string;
+  screenshotUrl?: string;
 }
 
 export interface Broadcast {

@@ -234,6 +234,7 @@ export function MobileHeader() {
         role={role as any}
         privacyTermsHref={role === "tenant" ? "/tenant/privacy" : "/owner/privacy"}
         settingsHref={role === "tenant" ? "/tenant/settings" : "/owner/settings"}
+        requestFeatureHref={role === "owner" ? "/owner/request-feature" : undefined}
         portfolioSwitcher={{
           portfolios: accessiblePortfolios,
           activeOwnerId,

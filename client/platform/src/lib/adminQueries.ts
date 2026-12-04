@@ -395,13 +395,15 @@ export interface AdminTicketRow {
   userName: string;
   userEmail: string;
   userImage: string | null;
-  category: "billing" | "technical" | "account" | "general" | "property";
+  category: "billing" | "technical" | "account" | "general" | "property" | "feature";
   priority: TicketPriority;
   status: TicketStatus;
   createdAt: string;
   updatedAt: string;
   propertyId: string | null;
   unitId: string | null;
+  area: string | null;
+  screenshotUrl: string | null;
 }
 
 export function useAdminTickets() {

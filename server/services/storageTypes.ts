@@ -17,3 +17,4 @@ export const AVATAR_PREFIX = "avatars";
 export const PROPERTY_PHOTO_PREFIX = "properties";
 export const LISTING_PHOTO_PREFIX = "listings";
 export const DOCUMENT_PREFIX = "documents";
+export const TICKET_PREFIX = "tickets";

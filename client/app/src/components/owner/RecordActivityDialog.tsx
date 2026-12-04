@@ -12,7 +12,7 @@ import { Textarea } from "@ui/components/ui/textarea";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useOwnerProperties, useUpdateOwnerTransaction } from "@/lib/ownerQueries";
-import { apiRequest } from "@ui/lib/queryClient";
+import { apiRequest, parseApiError } from "@ui/lib/queryClient";
 import { dateInputToIso, isoToDateInput } from "@ui/lib/format";
 import { useToast } from "@ui/hooks/use-toast";
 import type { TransactionCategory, TransactionType } from "@shared/firestore-schema";
@@ -179,11 +179,22 @@ export function RecordActivityDialog({ open, onOpenChange, editing }: RecordActi
 
   const selectedCategoryData = CATEGORIES.find((c) => c.id === selectedCategory);
 
+  // The server only accepts a manual rent row for a short-term let, so don't
+  // offer other properties for it. An existing rent row keeps its property.
+  const isRent = selectedCategoryData?.category === "rent";
+  const eligibleProperties = isRent
+    ? properties.filter(
+        (p) =>
+          p.profile?.use === "short_term" ||
+          (editing?.category === "rent" && p.id === editing.propertyId),
+      )
+    : properties;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCategoryData) return;
     const amountNum = Number(amount);
-    if (!propertyId) {
+    if (!eligibleProperties.some((p) => p.id === propertyId)) {
       toast({ title: "Pick a property", variant: "destructive" });
       return;
     }
@@ -244,7 +255,7 @@ export function RecordActivityDialog({ open, onOpenChange, editing }: RecordActi
     } catch (err) {
       toast({
         title: "Could not save",
-        description: (err as Error)?.message ?? "Try again.",
+        description: parseApiError(err, "Try again."),
         variant: "destructive",
       });
     } finally {
@@ -332,13 +343,19 @@ export function RecordActivityDialog({ open, onOpenChange, editing }: RecordActi
                 <SelectValue placeholder="Select property" />
               </SelectTrigger>
               <SelectContent className="z-[70]">
-                {properties.map((prop) => (
+                {eligibleProperties.map((prop) => (
                   <SelectItem key={prop.id} value={prop.id}>
                     {prop.address}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {isRent && eligibleProperties.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                No short-term rental properties. Set a property&apos;s use to Short-term rental, or
+                record long-term rent from the tenant&apos;s page.
+              </p>
+            ) : null}
           </div>
 
           <div className="grid grid-cols-2 gap-4">

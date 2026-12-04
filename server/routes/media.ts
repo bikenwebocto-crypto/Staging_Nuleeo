@@ -25,6 +25,7 @@ import {
   ALLOWED_IMAGE_MIME_TO_EXT,
   LISTING_PHOTO_PREFIX,
   PROPERTY_PHOTO_PREFIX,
+  TICKET_PREFIX,
 } from "../services/storageTypes";
 import type { PlatformPrivilegeKey, Role } from "../../shared/firestore-schema";
 
@@ -131,6 +132,79 @@ export function registerMediaRoutes(
       res.json({ photoURL });
     } catch (err: unknown) {
       res.status(500).json({ error: errMsg(err, "Failed to finalize photo") });
+    }
+  });
+
+  // ── Ticket screenshots (feature requests) ─────────────────────────
+  // Same flow as property photos, under the caller's tickets/{uid}/ folder.
+  app.post("/api/tickets/screenshot/upload-url", requireAuth, async (req, res) => {
+    const { uid } = req.user!;
+    const limit = await rateLimit(`ticket-screenshot-url:${uid}`, 30, 60 * 60);
+    if (!limit.allowed) {
+      res.set("Retry-After", String(limit.retryAfterSeconds));
+      return res.status(429).json({
+        error: "Too many upload attempts. Try again shortly.",
+        retryAfterSeconds: limit.retryAfterSeconds,
+      });
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const contentType = typeof body.contentType === "string" ? body.contentType : "";
+    const ext = ALLOWED_IMAGE_MIME_TO_EXT[contentType];
+    if (!ext) {
+      return res.status(400).json({ error: "Unsupported image type. Use JPEG, PNG, or WebP." });
+    }
+
+    const objectPath = `${TICKET_PREFIX}/${uid}/${Date.now()}-${randomUUID()}.${ext}`;
+    try {
+      const [uploadUrl] = await bucket()
+        .file(objectPath)
+        .createResumableUpload({
+          metadata: { contentType },
+          origin: (req.headers.origin as string | undefined) ?? undefined,
+        });
+      res.json({ uploadUrl, objectPath, contentType });
+    } catch (err: unknown) {
+      res.status(500).json({ error: errMsg(err, "Failed to issue upload URL") });
+    }
+  });
+
+  app.post("/api/tickets/screenshot/finalize", requireAuth, async (req, res) => {
+    const { uid } = req.user!;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const objectPath = typeof body.objectPath === "string" ? body.objectPath : "";
+
+    const limit = await rateLimit(`ticket-screenshot-finalize:${uid}`, 30, 60 * 60);
+    if (!limit.allowed) {
+      res.set("Retry-After", String(limit.retryAfterSeconds));
+      return res.status(429).json({
+        error: "Too many uploads. Try again shortly.",
+        retryAfterSeconds: limit.retryAfterSeconds,
+      });
+    }
+    if (!objectPath.startsWith(`${TICKET_PREFIX}/${uid}/`)) {
+      return res.status(400).json({ error: "Invalid object path" });
+    }
+
+    const file = bucket().file(objectPath);
+    try {
+      const [exists] = await file.exists();
+      if (!exists) {
+        return res.status(404).json({ error: "Upload not found. Try uploading again." });
+      }
+      const [meta] = await file.getMetadata();
+      if (Number(meta.size ?? 0) > MAX_PHOTO_BYTES) {
+        await file.delete().catch(() => undefined);
+        return res.status(413).json({ error: "Image exceeds 10 MB. Pick a smaller one." });
+      }
+
+      const token = randomUUID();
+      await file.setMetadata({ metadata: { firebaseStorageDownloadTokens: token } });
+      const screenshotUrl = `https://firebasestorage.googleapis.com/v0/b/${storageBucketName}/o/${encodeURIComponent(
+        objectPath,
+      )}?alt=media&token=${token}`;
+      res.json({ screenshotUrl });
+    } catch (err: unknown) {
+      res.status(500).json({ error: errMsg(err, "Failed to finalize screenshot") });
     }
   });
 

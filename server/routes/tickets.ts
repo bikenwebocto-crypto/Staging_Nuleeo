@@ -4,13 +4,15 @@
 // (GET/PATCH/messages) still live in routes.ts.
 
 import type { Express } from "express";
-import { db } from "../firebase";
+import { db, storageBucketName } from "../firebase";
 import { requireAuth } from "../auth";
 import { errMsg } from "../services/errMsg";
 import { reqStr } from "../util";
 import { checkAndIncrement as rateLimit } from "../services/rateLimit";
 import { notifyUser, notifyStaff } from "../services/push";
 import { ensurePortfolio } from "../services/portfolioBanking";
+import { TICKET_PREFIX } from "../services/storageTypes";
+import { FEATURE_REQUEST_AREAS } from "../../shared/featureRequests";
 import {
   COL,
   type Ticket,
@@ -30,6 +32,7 @@ const TICKET_CATEGORIES: Ticket["category"][] = [
   "account",
   "general",
   "property",
+  "feature",
 ];
 const TICKET_PRIORITIES: TicketPriority[] = ["low", "medium", "high", "urgent"];
 
@@ -65,6 +68,24 @@ export function registerTicketRoutes(app: Express): void {
     if (!subject) return res.status(400).json({ error: "subject is required" });
     if (!description) return res.status(400).json({ error: "description is required" });
 
+    let area: string | undefined;
+    let screenshotUrl: string | undefined;
+    if (category === "feature") {
+      area = FEATURE_REQUEST_AREAS.find((a) => a === body.area);
+      if (!area) return res.status(400).json({ error: "area is required" });
+      if (body.screenshotUrl !== undefined) {
+        // Only accept a URL for the caller's own upload folder, so staff are
+        // never handed an arbitrary link.
+        const ownPrefix = `https://firebasestorage.googleapis.com/v0/b/${storageBucketName}/o/${encodeURIComponent(
+          `${TICKET_PREFIX}/${uid}/`,
+        )}`;
+        if (typeof body.screenshotUrl !== "string" || !body.screenshotUrl.startsWith(ownPrefix)) {
+          return res.status(400).json({ error: "Invalid screenshot" });
+        }
+        screenshotUrl = body.screenshotUrl;
+      }
+    }
+
     const ref = db().collection(COL.tickets).doc();
     const now = new Date().toISOString();
     const ticket: Ticket = {
@@ -80,6 +101,8 @@ export function registerTicketRoutes(app: Express): void {
       description,
       ...(propertyId ? { propertyId } : {}),
       ...(unitId ? { unitId } : {}),
+      ...(area ? { area } : {}),
+      ...(screenshotUrl ? { screenshotUrl } : {}),
     };
     await ref.set(ticket);
 

@@ -2041,6 +2041,8 @@ export function registerAdminQueriesRoutes(
               updatedAt: t.updatedAt,
               propertyId: t.propertyId ?? null,
               unitId: t.unitId ?? null,
+              area: t.area ?? null,
+              screenshotUrl: t.screenshotUrl ?? null,
             };
           });
 

@@ -10,6 +10,7 @@ import {
   Activity,
   FileText,
   FileBarChart2,
+  Lightbulb,
 } from "lucide-react";
 import { DesktopSidebar as SharedDesktopSidebar } from "@ui/components/common/DesktopSidebar";
 import {
@@ -120,6 +121,18 @@ export function DesktopSidebar({ role = "owner" }: DesktopSidebarProps) {
     </button>
   ) : null;
 
+  const requestFeatureButton =
+    role === "owner" ? (
+      <button
+        type="button"
+        onClick={() => setLocation("/owner/request-feature")}
+        className="w-full flex items-center gap-3 rounded-lg border border-border bg-secondary/30 hover:bg-secondary transition-colors text-sm font-medium text-foreground px-3 py-2.5"
+      >
+        <Lightbulb size={18} className="shrink-0 text-muted-foreground" />
+        <span className="truncate">Request a feature</span>
+      </button>
+    ) : null;
+
   // ── Create modal (header `+` button dispatches open-admin-create) ────
   // App-side options are different from platform: owners create properties,
   // browse the marketplace, invite portfolio contacts, or log activity.
@@ -185,6 +198,7 @@ export function DesktopSidebar({ role = "owner" }: DesktopSidebarProps) {
         brandHref={role === "tenant" ? "/tenant" : role === "owner" ? "/owner" : undefined}
         topSlot={workspaceSwitcher}
         bottomSlot={switchModeButton}
+        abovePlanSlot={requestFeatureButton}
         onItemHover={prefetchForPath}
         currentPlan={activePlan}
       />

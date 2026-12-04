@@ -274,6 +274,7 @@ export async function deleteUserCascade(userId: string): Promise<UserCascadeResu
     `properties/${userId}/`,
     `documents/${userId}/`,
     `listings/${userId}/`,
+    `tickets/${userId}/`,
   ];
   let storageObjectsDeleted = 0;
   let storageObjectsSkipped = 0;

@@ -32,6 +32,7 @@ import {
   Wallet,
   SlidersHorizontal,
   X,
+  Lightbulb,
 } from "lucide-react";
 import {
   EmailAuthProvider,
@@ -100,6 +101,9 @@ interface ProfileDrawerProps {
   // app passes "/owner/settings" or "/tenant/settings"; hosts that don't mount
   // those routes (admin platform) omit it and keep the in-drawer sub-view.
   settingsHref?: string;
+  // When set, a "Request a feature" row navigates here (the desktop equivalent
+  // lives in the sidebar).
+  requestFeatureHref?: string;
   // Owner-only portfolio switcher. When the owner has access to more than one
   // portfolio (their own + granted legacy/legal/financial), a "Switch Portfolio"
   // row appears that opens a list sub-view. Undefined (or a single portfolio)
@@ -164,6 +168,7 @@ export function ProfileDrawer({
   signOutRedirect = "/auth",
   privacyTermsHref,
   settingsHref,
+  requestFeatureHref,
   portfolioSwitcher,
 }: ProfileDrawerProps) {
   const [, setLocation] = useLocation();
@@ -1246,6 +1251,19 @@ export function ProfileDrawer({
                   >
                     <MenuItem icon={User} label="Profile Settings" />
                   </button>
+
+                  {requestFeatureHref && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenChange(false);
+                        setLocation(requestFeatureHref);
+                      }}
+                      className="w-full text-left"
+                    >
+                      <MenuItem icon={Lightbulb} label="Request a feature" />
+                    </button>
+                  )}
 
                   {!isAdmin && (
                     <div className="flex items-center justify-between p-3.5 hover:bg-background rounded-2xl transition">

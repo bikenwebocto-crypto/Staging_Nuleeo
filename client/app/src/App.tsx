@@ -107,6 +107,9 @@ const TransactionsPage = lazyRoute(() => import("@/pages/owner/TransactionsPage"
 const AddTenantPage = lazyRoute(() => import("@/pages/owner/AddTenantPage"), {
   buckets: ["owner"],
 });
+const RequestFeaturePage = lazyRoute(() => import("@/pages/owner/RequestFeaturePage"), {
+  buckets: ["owner"],
+});
 // /insights pulls in recharts â€” owner-only AND heavy, so it is never prefetched.
 const PortfolioAnalyticsPage = lazyRoute(() => import("@/pages/owner/PortfolioAnalyticsPage"), {
   buckets: ["owner"],
@@ -496,6 +499,11 @@ function AuthenticatedShell() {
           <Route path="/owner/agreements/:id?">
             <RequireOwnerExperience>
               <OwnerAgreementsPage />
+            </RequireOwnerExperience>
+          </Route>
+          <Route path="/owner/request-feature">
+            <RequireOwnerExperience>
+              <RequestFeaturePage />
             </RequireOwnerExperience>
           </Route>
           <Route path="/owner/settings">
