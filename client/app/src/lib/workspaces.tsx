@@ -75,7 +75,8 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
 });
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const { firebaseUser } = useAuth();
+  const { firebaseUser, profile } = useAuth();
+  const qc = useQueryClient();
   const query = useQuery<WorkspaceListResponse>({
     queryKey: [WORKSPACES_QUERY_KEY],
     enabled: !!firebaseUser,
@@ -86,6 +87,18 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const workspaces = useMemo(() => query.data?.workspaces ?? [], [query.data]);
   const lastWorkspaceId = query.data?.lastWorkspaceId ?? null;
   const preferredId = selectedId ?? lastWorkspaceId;
+
+  // The server's answer depends on owner mode: a tenant gets no workspaces and
+  // nothing to create. Queries never go stale on their own, so refetch when the
+  // flag changes (a new signup choosing "property owner", or activation later).
+  const ownerMode = profile ? (profile.ownerModeEnabled ?? null) : undefined;
+  const seenOwnerMode = useRef(ownerMode);
+  useEffect(() => {
+    const previous = seenOwnerMode.current;
+    seenOwnerMode.current = ownerMode;
+    if (previous === undefined || ownerMode === undefined || previous === ownerMode) return;
+    void qc.invalidateQueries({ queryKey: [WORKSPACES_QUERY_KEY] });
+  }, [ownerMode, qc]);
 
   // Drop a remembered selection that no longer exists (revoked grant,
   // different account on this browser).
@@ -103,7 +116,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   // active portfolio drives real-estate selection.
   const hydrated = useRef(false);
   useEffect(() => {
-    if (hydrated.current || !query.isSuccess) return;
+    // An empty list (not an owner yet) has nothing to restore.
+    if (hydrated.current || !query.isSuccess || workspaces.length === 0) return;
     hydrated.current = true;
     const preferred = workspaces.find((w) => w.id === preferredId);
     if (preferred?.type === "real_estate" && preferred.ownerId !== activeOwnerId) {

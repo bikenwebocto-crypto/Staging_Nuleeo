@@ -26,6 +26,7 @@ import {
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { cartoTileUrl, CARTO_ATTRIBUTION } from "@ui/lib/basemap";
 import {
   AreaChart,
   Area,
@@ -517,9 +518,8 @@ export default function SuperAdminDashboard() {
                 zoom={8}
                 className="w-full h-full"
                 zoomControl={false}
-                attributionControl={false}
               >
-                <TileLayer url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png" />
+                <TileLayer url={cartoTileUrl("light_all")} attribution={CARTO_ATTRIBUTION} />
                 <MarkerClusterGroup
                   chunkedLoading
                   maxClusterRadius={50}

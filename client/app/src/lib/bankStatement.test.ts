@@ -79,6 +79,27 @@ describe("layoutPdfRows", () => {
     expect(parsed.skipped).toBe(0);
   });
 
+  it("joins descriptions split above and below the date line", () => {
+    const table = layoutPdfRows([
+      [
+        ...page.slice(0, 4),
+        item("Transfer In", 130, 685),
+        item("01/09/2026", 50, 680),
+        item("650.00", 400, 680),
+        item("INV-1", 130, 676),
+        item("Direct Debit", 130, 660),
+        item("02/09/2026", 50, 655),
+        item("20.00", 332, 655),
+        item("REF-2", 130, 651),
+      ],
+    ]);
+    const parsed = parseStatementRows(table, { mergeContinuations: true });
+    expect(parsed.movements.map((m) => m.description)).toEqual([
+      "Transfer In INV-1",
+      "Direct Debit REF-2",
+    ]);
+  });
+
   it("returns no rows when there is no header", () => {
     expect(layoutPdfRows([[item("hello", 10, 10)]])).toEqual([]);
   });

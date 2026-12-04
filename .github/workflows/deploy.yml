@@ -81,6 +81,8 @@ jobs:
           # code (APP_ID is falsy → dead-code-eliminated) and push shows UNSUPPORTED
           # in every browser. Set as a production environment secret.
           VITE_ONESIGNAL_APP_ID: ${{ secrets.VITE_ONESIGNAL_APP_ID }}
+          # CARTO basemap key (public). Without it map tiles are watermarked.
+          VITE_CARTO_API_KEY: ${{ secrets.VITE_CARTO_API_KEY }}
 
       # Upload the hidden sourcemaps as a PRIVATE build artifact so a minified
       # client.error stack from Cloud Logging can be de-minified later (see

@@ -50,6 +50,7 @@ import { isAwaitingReview } from "@shared/transactions";
 
 const TABS = ["Ledger", "Needs attention", "Import", "Reconciliation"] as const;
 type Tab = (typeof TABS)[number];
+const PAGE_SIZE = 10;
 
 const CATEGORY_LABEL: Record<TransactionCategory, string> = {
   rent: "Rent",
@@ -136,6 +137,7 @@ export default function TransactionsPage() {
   const [drafts, setDrafts] = useState<Record<string, ReviewDraft>>({});
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
   const [addOpen, setAddOpen] = useState(false);
+  const [page, setPage] = useState(0);
 
   const propertyName = useMemo(() => {
     const m = new Map<string, string>();
@@ -172,6 +174,13 @@ export default function TransactionsPage() {
         .some((s) => String(s).toLowerCase().includes(q));
     });
   }, [txs, tab, search, month, typeFilter, categoryFilter, propertyFilter, statusFilter]);
+
+  // Only the table is paged; totals and export cover every filtered row.
+  // Clamped so a shrinking list can't strand us past the last page.
+  const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const pageStart = safePage * PAGE_SIZE;
+  const pageRows = visible.slice(pageStart, pageStart + PAGE_SIZE);
 
   // Only verified activity counts; pending imports are excluded until approved.
   const totals = useMemo(() => {
@@ -302,7 +311,10 @@ export default function TransactionsPage() {
               <button
                 key={t}
                 type="button"
-                onClick={() => setTab(t)}
+                onClick={() => {
+                  setTab(t);
+                  setPage(0);
+                }}
                 className={cn(
                   "rounded-full px-4 py-2 text-sm transition",
                   t === tab ? "bg-[#111618] text-[#F4F4F2]" : "text-[#A3A7AB] hover:text-[#F4F4F2]",
@@ -315,7 +327,13 @@ export default function TransactionsPage() {
           </div>
 
           {tab === "Import" ? (
-            <ImportPanel canEdit={canEdit} onDone={() => setTab("Needs attention")} />
+            <ImportPanel
+              canEdit={canEdit}
+              onDone={() => {
+                setTab("Needs attention");
+                setPage(0);
+              }}
+            />
           ) : tab === "Reconciliation" ? (
             <ReconciliationPanel canEdit={canEdit} txs={txs} />
           ) : (
@@ -345,7 +363,8 @@ export default function TransactionsPage() {
                   ) : null}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                {/* Change events bubble, so any filter edit returns to page 1. */}
+                <div className="flex flex-wrap items-center gap-2" onChange={() => setPage(0)}>
                   <select
                     value={month}
                     onChange={(e) => setMonth(e.target.value)}
@@ -458,7 +477,7 @@ export default function TransactionsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {visible.map((t) => {
+                    {pageRows.map((t) => {
                       const pending = canEdit && isAwaitingReview(t);
                       const d = pending ? draftFor(t) : null;
                       const amt =
@@ -619,11 +638,36 @@ export default function TransactionsPage() {
                 </table>
               </div>
 
-              <p className="px-5 py-4 text-xs text-[#A3A7AB]">
-                Showing {visible.length} of {txs.length} · Totals count approved rows only. Imported
-                rows don't affect income or expense until approved; transfers are excluded from
-                revenue.
-              </p>
+              <div className="flex flex-col gap-2 px-5 py-4 text-xs text-[#A3A7AB] sm:flex-row sm:items-center sm:justify-between">
+                <p>
+                  {visible.length
+                    ? `${pageStart + 1}–${pageStart + pageRows.length} of ${visible.length} transactions`
+                    : "0 transactions"}{" "}
+                  · Totals count approved rows only. Imported rows don't affect income or expense
+                  until approved; transfers are excluded from revenue.
+                </p>
+                <div className="flex shrink-0 items-center gap-3 text-[#F4F4F2]">
+                  <button
+                    type="button"
+                    disabled={safePage === 0}
+                    onClick={() => setPage(safePage - 1)}
+                    className="disabled:opacity-40"
+                  >
+                    ‹ Previous
+                  </button>
+                  <span className="text-[#A3A7AB]">
+                    Page {safePage + 1} of {pageCount}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safePage >= pageCount - 1}
+                    onClick={() => setPage(safePage + 1)}
+                    className="disabled:opacity-40"
+                  >
+                    Next ›
+                  </button>
+                </div>
+              </div>
             </section>
           )}
         </div>
@@ -643,6 +687,7 @@ function ImportPanel({ canEdit, onDone }: { canEdit: boolean; onDone: () => void
   const [fileName, setFileName] = useState("");
   const [parsed, setParsed] = useState<ParsedStatement | null>(null);
   const [result, setResult] = useState<TransactionImportResult | null>(null);
+  const [processing, setProcessing] = useState(false);
 
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -664,7 +709,17 @@ function ImportPanel({ canEdit, onDone }: { canEdit: boolean; onDone: () => void
       setParsed({ movements: [], skipped: 0, error: `File is larger than ${maxMb} MB.` });
       return;
     }
-    setParsed(isPdf ? await parseBankPdf(await f.arrayBuffer()) : parseBankCsv(await f.text()));
+    // Drop the previous file's preview so it can't be imported while this one
+    // is still being read.
+    setParsed(null);
+    setProcessing(true);
+    try {
+      setParsed(isPdf ? await parseBankPdf(await f.arrayBuffer()) : parseBankCsv(await f.text()));
+    } catch {
+      setParsed({ movements: [], skipped: 0, error: "Couldn't read this file. Please try again." });
+    } finally {
+      setProcessing(false);
+    }
   };
 
   const submit = async () => {
@@ -719,10 +774,21 @@ function ImportPanel({ canEdit, onDone }: { canEdit: boolean; onDone: () => void
       <button
         type="button"
         onClick={() => fileRef.current?.click()}
-        className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[#3A4346] px-6 py-10 text-sm text-[#A3A7AB] hover:border-[#6FD3C9] hover:text-[#F4F4F2]"
+        disabled={processing || importTx.isPending}
+        aria-busy={processing}
+        className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[#3A4346] px-6 py-10 text-sm text-[#A3A7AB] hover:border-[#6FD3C9] hover:text-[#F4F4F2] disabled:cursor-wait"
       >
-        <Upload size={20} />
-        {fileName ? `Selected: ${fileName} — choose another` : "Choose a CSV or PDF file"}
+        {processing ? (
+          <>
+            <Loader2 size={20} className="animate-spin" />
+            <span role="status">Processing {fileName}…</span>
+          </>
+        ) : (
+          <>
+            <Upload size={20} />
+            {fileName ? `Selected: ${fileName} — choose another` : "Choose a CSV or PDF file"}
+          </>
+        )}
       </button>
 
       {parsed?.error ? <p className="text-sm text-[#FF6B6B]">{parsed.error}</p> : null}
@@ -791,7 +857,8 @@ function ImportPanel({ canEdit, onDone }: { canEdit: boolean; onDone: () => void
             ) : (
               <Upload size={14} className="mr-1 inline" />
             )}
-            Import {parsed.movements.length} transactions
+            {importTx.isPending ? "Importing" : "Import"} {parsed.movements.length} transactions
+            {importTx.isPending ? "…" : ""}
           </button>
         </div>
       ) : null}

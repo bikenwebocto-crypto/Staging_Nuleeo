@@ -6,6 +6,7 @@ import markerIcon2xUrl from "leaflet/dist/images/marker-icon-2x.png";
 import markerIconUrl from "leaflet/dist/images/marker-icon.png";
 import markerShadowUrl from "leaflet/dist/images/marker-shadow.png";
 import { cn } from "@ui/lib/utils";
+import { cartoTileUrl, CARTO_ATTRIBUTION } from "@ui/lib/basemap";
 
 // Leaflet's default icon paths 404 under Vite, so import the images and let the
 // bundler serve them from our own origin.
@@ -120,9 +121,7 @@ export function AddressMapPicker({
 }: AddressMapPickerProps) {
   const isDark = useIsDark();
   const point: [number, number] | null = lat !== null && lng !== null ? [lat, lng] : null;
-  const tileUrl = isDark
-    ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-    : "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png";
+  const tileUrl = cartoTileUrl(isDark ? "dark_all" : "light_all");
 
   return (
     <div className={cn("space-y-1.5", className)} data-testid={testId}>
@@ -135,13 +134,9 @@ export function AddressMapPicker({
           center={point ?? DEFAULT_CENTER}
           zoom={point ? PIN_ZOOM : DEFAULT_ZOOM}
           scrollWheelZoom={false}
-          attributionControl={false}
           className={cn(heightClass, "w-full")}
         >
-          <TileLayer
-            url={tileUrl}
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
-          />
+          <TileLayer url={tileUrl} attribution={CARTO_ATTRIBUTION} />
           <PinLayer lat={lat} lng={lng} onChange={onChange} />
         </MapContainer>
       </div>
