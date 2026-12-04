@@ -93,6 +93,7 @@ export interface OwnerProperty {
 }
 
 export interface OwnerTransaction extends Transaction {
+  propertyName?: string | null;
   propertyAddress: string | null;
 }
 
@@ -113,6 +114,7 @@ export interface OwnerAgreement {
   propertyId: string;
   unitId: string;
   address: string;
+  propertyName?: string;
   propertyImage: string | null;
   monthlyRent: number;
   deposit: number;

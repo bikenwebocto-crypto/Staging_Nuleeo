@@ -123,6 +123,7 @@ export function AddPropertyDrawer({ open, onOpenChange }: AddPropertyDrawerProps
   // switching back to acquired/developed restores it instead of losing it.
   const prevBuiltYearRef = useRef("");
   const [isAddTenantOpen, setIsAddTenantOpen] = useState(false);
+  const [createdPropertyId, setCreatedPropertyId] = useState<string>();
   const [assignTenant, setAssignTenant] = useState(true);
 
   const addStageMeta = [
@@ -675,6 +676,7 @@ export function AddPropertyDrawer({ open, onOpenChange }: AddPropertyDrawerProps
       const res = await apiRequest("POST", "/api/properties", payload);
       const created = (await res.json().catch(() => null)) as { id?: string } | null;
       targetPropertyId = created?.id;
+      setCreatedPropertyId(targetPropertyId);
       await queryClient.invalidateQueries({ queryKey: ["/api/owner/properties"] });
       // The portfolios overview's KPI row (portfolio value / unit count) reads
       // the scoped summary, so refresh it alongside the property list.
@@ -2228,7 +2230,7 @@ export function AddPropertyDrawer({ open, onOpenChange }: AddPropertyDrawerProps
       <AddTenantDrawer
         open={isAddTenantOpen}
         onOpenChange={setIsAddTenantOpen}
-        propertyAddress={address || name}
+        propertyId={createdPropertyId}
       />
     </>
   );

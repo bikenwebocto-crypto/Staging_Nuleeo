@@ -8,6 +8,7 @@
 // Money rules are inherited from `portfolioInsights` (the single source of
 // truth for realized income) — pending offline rent is never counted as cash.
 
+import { propertyLabel } from "@shared/propertyLabel";
 import { isRealizedRent, netRealizedRentAmount } from "@shared/realizedRent";
 import { formatDate } from "@ui/lib/format";
 import type {
@@ -155,7 +156,7 @@ function buildAttentionItems(input: DashboardInput): AttentionItem[] {
       id: `rent-${t.id}`,
       kind: "rent",
       title: overdue ? "Rent overdue" : "Balance outstanding",
-      subject: [t.name, t.propertyAddress].filter(Boolean).join(" · "),
+      subject: [t.name, t.propertyName || t.propertyAddress].filter(Boolean).join(" · "),
       dueLabel: t.nextPayment ? `Due ${formatDate(t.nextPayment)}` : "Awaiting payment",
       dueIso: t.nextPayment,
       priority: overdue ? "critical" : "warning",
@@ -195,7 +196,7 @@ function buildAttentionItems(input: DashboardInput): AttentionItem[] {
       id: `tx-${t.id}`,
       kind: "approval",
       title,
-      subject: [t.name, t.propertyAddress].filter(Boolean).join(" · "),
+      subject: [t.name, t.propertyName || t.propertyAddress].filter(Boolean).join(" · "),
       dueLabel: `Since ${formatDate(t.timestamp)}`,
       dueIso: t.timestamp,
       priority: "warning",
@@ -211,7 +212,7 @@ function buildAttentionItems(input: DashboardInput): AttentionItem[] {
       id: `doc-${a.id}`,
       kind: "document",
       title: "Lease document missing",
-      subject: `${a.tenantName} · ${a.address}`,
+      subject: `${a.tenantName} · ${a.propertyName || a.address}`,
       dueLabel: "No signed copy",
       dueIso: null,
       priority: "info",
@@ -227,7 +228,7 @@ function buildAttentionItems(input: DashboardInput): AttentionItem[] {
         id: `deed-${p.id}`,
         kind: "deed",
         title: "Title deeds pending",
-        subject: p.address,
+        subject: propertyLabel(p),
         dueLabel: "Awaiting issuance",
         dueIso: null,
         priority: "info",
@@ -239,7 +240,7 @@ function buildAttentionItems(input: DashboardInput): AttentionItem[] {
         id: `profile-${p.id}`,
         kind: "profile",
         title: "Property photo missing",
-        subject: p.address,
+        subject: propertyLabel(p),
         dueLabel: "Profile incomplete",
         dueIso: null,
         priority: "info",
@@ -256,7 +257,7 @@ function buildAttentionItems(input: DashboardInput): AttentionItem[] {
       id: `tenant-${t.id}`,
       kind: "profile",
       title: "Tenant contact missing",
-      subject: [t.name, t.propertyAddress].filter(Boolean).join(" · "),
+      subject: [t.name, t.propertyName || t.propertyAddress].filter(Boolean).join(" · "),
       dueLabel: "Profile incomplete",
       dueIso: null,
       priority: "info",
@@ -355,7 +356,7 @@ export function buildDashboardModel(input: DashboardInput): DashboardModel {
     .map((t) => ({
       id: t.id,
       tenantName: t.name,
-      propertyAddress: t.propertyAddress,
+      propertyAddress: t.propertyName || t.propertyAddress,
       date: t.nextPayment as string,
       amount: money(t.rentAmount),
     }))

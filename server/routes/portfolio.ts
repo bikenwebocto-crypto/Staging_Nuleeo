@@ -6,11 +6,13 @@
 // on the maintained ownerId field. Mutations (agreement creation, tenancy
 // termination) are owner-self only.
 
+import { propertyLabel } from "../../shared/propertyLabel";
 import type { Express, RequestHandler, Response } from "express";
 import { randomUUID, createHash } from "node:crypto";
 import { auth, bucket, db, storageBucketName } from "../firebase";
 import { requireAuth } from "../auth";
 import { errMsg } from "../services/errMsg";
+import { bypassPayoutCheck } from "../services/devBypass";
 import { logError, logWarn } from "../services/log";
 import { auditInTransaction } from "../services/transactionLedger";
 import { workspaceIdFor } from "../../shared/transactions";
@@ -310,6 +312,7 @@ export function registerPortfolioRoutes(
             propertyId: property.id,
             unitId: a.unitId,
             address: unit?.label ? `${unit.label}, ${property.address}` : property.address,
+            propertyName: propertyLabel(property),
             propertyImage: property.image ?? null,
             monthlyRent,
             deposit: a.deposit ?? monthlyRent * 2,
@@ -511,7 +514,7 @@ export function registerPortfolioRoutes(
             agreementStatus: agreement?.status ?? null,
             leaseStart: agreement?.startDate ?? null,
             leaseEnd: agreement?.endDate ?? null,
-            propertyName: property?.name ?? null,
+            propertyName: property ? propertyLabel(property) : null,
             propertyType: property?.propertyType ?? null,
             parentPropertyId: property?.parentPropertyId ?? null,
             projectId: property?.projectId ?? null,
@@ -850,7 +853,9 @@ export function registerPortfolioRoutes(
         const banking = await loadPortfolioBanking(req.user!.uid);
         const hasStripeConnect = !!banking.connectAccountId && !!banking.connectChargesEnabled;
         const hasIbanPayout = !!banking.bankDetails?.iban;
-        if (!hasStripeConnect && !hasIbanPayout) {
+        // TODO: payout check is skipped when BYPASS_PAYOUT_CHECK=true (dev
+        // only) until the Banking section is working. See services/devBypass.ts.
+        if (!hasStripeConnect && !hasIbanPayout && !bypassPayoutCheck()) {
           return res.status(412).json({
             error: "Add a payout method before creating an agreement so your tenant can pay rent.",
             code: "no_payment_method",
@@ -1134,7 +1139,7 @@ export function registerPortfolioRoutes(
         // /api/tenant/agreements/:id/respond. Gate both channels on first-
         // create — a double-submit shouldn't double-notify the tenant.
         if (!alreadyExisted) {
-          const propertyLabel = property.address || "a new property";
+          const label = propertyLabel(property);
           const ownerName =
             [req.user!.profile?.firstName ?? "", req.user!.profile?.lastName ?? ""]
               .join(" ")
@@ -1151,7 +1156,7 @@ export function registerPortfolioRoutes(
               externalUserId: tenantUid,
               category: "propertyActivity",
               title: "New lease to review",
-              message: `${ownerName} sent you a lease for ${propertyLabel}. Open Nuleeo to approve or decline it.`,
+              message: `${ownerName} sent you a lease for ${label}. Open Nuleeo to approve or decline it.`,
               url: "https://app.oliowallet.com/tenant/agreements",
             });
           }
@@ -1169,7 +1174,7 @@ export function registerPortfolioRoutes(
             await sendTenantAgreementInviteEmail({
               email: tenantEmail,
               ownerName,
-              propertyLabel,
+              propertyLabel: label,
               hasAccount: !!tenantUid,
             }).catch((err) => {
               logError("agreement.invite-email-failed", err, {

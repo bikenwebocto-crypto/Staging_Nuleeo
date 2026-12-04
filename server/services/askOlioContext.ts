@@ -16,6 +16,7 @@
 // questions cost one fetch + one completion. Both scale linearly with
 // what's asked, not with portfolio size.
 
+import { propertyLabel } from "../../shared/propertyLabel";
 import { db } from "../firebase";
 import { occupiedPropertyIds } from "./occupancy";
 import { getPortfolio } from "./portfolioBanking";
@@ -150,7 +151,7 @@ export async function buildAskOlioSnapshot(
       lines.push("");
       lines.push(`Properties index (${properties.length}):`);
       properties.slice(0, INDEX_MAX_PROPERTIES).forEach((p) => {
-        lines.push(`- [${p.id}] ${p.address}`);
+        lines.push(`- [${p.id}] ${propertyLabel(p)}`);
       });
       if (properties.length > INDEX_MAX_PROPERTIES) {
         lines.push(
@@ -354,6 +355,7 @@ async function getPropertyDetails(
   // exactly what list_transactions / list_agreements deny them.
   return {
     id: property.id,
+    name: propertyLabel(property),
     address: property.address,
     city: property.city,
     country: property.country,
@@ -423,7 +425,9 @@ async function getTenantDetails(ownerId: string, tenantId: string): Promise<unkn
     status: tenant.status,
     rentAmount: tenant.rentAmount,
     nextPayment: tenant.nextPayment,
-    property: property ? { id: property.id, address: property.address } : null,
+    property: property
+      ? { id: property.id, name: propertyLabel(property), address: property.address }
+      : null,
     agreement: agreement
       ? {
           id: agreement.id,
@@ -462,7 +466,7 @@ async function listAgreements(ownerId: string, propertyId?: string): Promise<unk
   // CHARGED rent (Tenant.rentAmount), never agreementValue (the lease TOTAL).
   const [tenantById, propAddresses] = await Promise.all([
     fetchDocMap<Tenant>(COL.tenants, tenantIds),
-    fetchNameMap<Property>(COL.properties, propIds, (p) => p.address),
+    fetchNameMap<Property>(COL.properties, propIds, (p) => propertyLabel(p)),
   ]);
   return agreements.map((a) => {
     const t = tenantById.get(a.tenantId);

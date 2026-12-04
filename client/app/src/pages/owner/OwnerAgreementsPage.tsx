@@ -282,7 +282,7 @@ export default function OwnerAgreementsPage() {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
     const hay =
-      `${agreement.tenantName ?? ""} ${agreement.tenantEmail ?? ""} ${agreement.tenantPhone ?? ""} ${agreement.address ?? ""}`.toLowerCase();
+      `${agreement.tenantName ?? ""} ${agreement.tenantEmail ?? ""} ${agreement.tenantPhone ?? ""} ${agreement.propertyName ?? ""} ${agreement.address ?? ""}`.toLowerCase();
     return hay.includes(q);
   });
 
@@ -392,7 +392,9 @@ export default function OwnerAgreementsPage() {
                     )}
                   </div>
                 </div>
-                <div className="text-sm text-foreground/80 truncate mb-2">{agreement.address}</div>
+                <div className="text-sm text-foreground/80 truncate mb-2">
+                  {agreement.propertyName || agreement.address}
+                </div>
                 <div className="flex items-center justify-between gap-2 mb-1.5">
                   <StatusBadge status={agreement.status} />
                   <span className="font-medium text-foreground text-sm">
@@ -514,7 +516,9 @@ export default function OwnerAgreementsPage() {
                         <td className="px-6 py-4">
                           <StatusBadge status={agreement.status} />
                         </td>
-                        <td className="px-6 py-4 text-muted-foreground">{agreement.address}</td>
+                        <td className="px-6 py-4 text-muted-foreground">
+                          {agreement.propertyName || agreement.address}
+                        </td>
                         <td className="px-6 py-4 font-medium text-foreground">
                           {agreement.agreementValue
                             ? formatCurrencyCompact(agreement.agreementValue)

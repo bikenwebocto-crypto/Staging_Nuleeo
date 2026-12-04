@@ -23,6 +23,7 @@
 //   • Every ratio guards divide-by-zero and returns null (the page renders
 //     "—"), never NaN/Infinity.
 
+import { propertyLabel } from "@shared/propertyLabel";
 import { isRealizedRent, netRealizedRentAmount } from "@shared/realizedRent";
 import type {
   OwnerAgreement,
@@ -276,7 +277,7 @@ export function buildForwardIncome(
       if (!leaseContinues(a) && a.endDate) {
         const endMs = anyDateToLocalMidnightMs(a.endDate);
         if (endMs != null && endMs < monthMs) {
-          if (!causedDropBy) causedDropBy = a.address;
+          if (!causedDropBy) causedDropBy = a.propertyName || a.address;
           continue;
         }
       }
@@ -330,7 +331,7 @@ export function buildExpiringLeases(
     const rent = a.monthlyRent || 0;
     leases.push({
       id: a.id,
-      address: a.address,
+      address: a.propertyName || a.address,
       tenantName: a.tenantName,
       tenantId: a.tenantId,
       endDate: a.endDate,
@@ -527,7 +528,7 @@ export function buildPropertyLeaderboard(
     const annualizedNet = windowDays > 0 ? profit * (365 / windowDays) : profit;
     return {
       id: p.id,
-      address: p.address,
+      address: propertyLabel(p),
       image: p.image,
       revenue,
       expenses: expense,
@@ -599,7 +600,7 @@ export function computeSqmBenchmark(properties: OwnerProperty[]): SqmBenchmarkTy
     const type = p.propertyType || "Unknown";
     const rentPerSqm = p.occupied && p.rentAmount > 0 ? p.rentAmount / sqm : null;
     const arr = byType.get(type) ?? [];
-    arr.push({ address: p.address, valuePerSqm: p.propertyValue / sqm, rentPerSqm });
+    arr.push({ address: propertyLabel(p), valuePerSqm: p.propertyValue / sqm, rentPerSqm });
     byType.set(type, arr);
   }
   const out: SqmBenchmarkType[] = [];
@@ -834,7 +835,7 @@ export function computeDepositCoverage(
     }
     rows.push({
       tenantName: a.tenantName,
-      address: a.address,
+      address: a.propertyName || a.address,
       coverage,
       deposit,
       band,
@@ -921,7 +922,7 @@ export function computeVacancyRisk(
     const tenureMult = tenureMonths < 12 ? 1.15 : 1;
     const risk = (a.monthlyRent || 0) * 1.0 * tenureMult;
     atRiskMonthly += risk;
-    perProp.push({ address: a.address, atRisk: risk });
+    perProp.push({ address: a.propertyName || a.address, atRisk: risk });
   }
   const monthly = summary?.monthlyRevenue ?? 0;
   perProp.sort((x, y) => y.atRisk - x.atRisk);

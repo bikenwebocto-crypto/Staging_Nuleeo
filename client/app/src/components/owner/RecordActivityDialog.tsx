@@ -1,10 +1,13 @@
+import { propertyLabel } from "@shared/propertyLabel";
 import { Button } from "@ui/components/ui/button";
 import { Input } from "@ui/components/ui/input";
 import { Label } from "@ui/components/ui/label";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@ui/components/ui/select";
@@ -317,23 +320,35 @@ export function RecordActivityDialog({ open, onOpenChange, editing }: RecordActi
         </div>
       ) : (
         <form id="record-activity-form" onSubmit={handleSubmit} className="grid gap-4">
-          <div className="flex items-center gap-3 p-3 bg-secondary/30 rounded-xl">
-            <div
-              className={cn(
-                "w-10 h-10 rounded-full flex items-center justify-center",
-                selectedCategoryData?.type === "income"
-                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                  : "bg-red-500/10 text-red-600 dark:text-red-400",
-              )}
-            >
-              {selectedCategoryData && <selectedCategoryData.icon size={20} />}
-            </div>
-            <div>
-              <p className="font-semibold text-sm">{selectedCategoryData?.label}</p>
-              <p className="text-xs text-muted-foreground capitalize">
-                {selectedCategoryData?.type}
-              </p>
-            </div>
+          <div className="grid gap-2">
+            <Label htmlFor="category">Category</Label>
+            <Select value={selectedCategory ?? ""} onValueChange={setSelectedCategory}>
+              <SelectTrigger id="category">
+                <SelectValue placeholder="Select category" />
+              </SelectTrigger>
+              <SelectContent className="z-[70]">
+                {(["income", "expense"] as const).map((type) => (
+                  <SelectGroup key={type}>
+                    <SelectLabel className="capitalize">{type}</SelectLabel>
+                    {CATEGORIES.filter((cat) => cat.type === type).map((cat) => (
+                      <SelectItem key={cat.id} value={cat.id}>
+                        <span className="flex items-center gap-2">
+                          <cat.icon
+                            size={16}
+                            className={
+                              type === "income"
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : "text-red-500 dark:text-red-400"
+                            }
+                          />
+                          {cat.label}
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="grid gap-2">
@@ -345,7 +360,7 @@ export function RecordActivityDialog({ open, onOpenChange, editing }: RecordActi
               <SelectContent className="z-[70]">
                 {eligibleProperties.map((prop) => (
                   <SelectItem key={prop.id} value={prop.id}>
-                    {prop.address}
+                    {propertyLabel(prop)}
                   </SelectItem>
                 ))}
               </SelectContent>

@@ -9,6 +9,7 @@
 //   • Export — CSV of the currently filtered rows.
 // Review/import are owner-self only on the server, so they're hidden when
 // viewing a portfolio someone else granted access to.
+import { propertyLabel } from "@shared/propertyLabel";
 import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import {
   ArrowLeftRight,
@@ -141,7 +142,7 @@ export default function TransactionsPage() {
 
   const propertyName = useMemo(() => {
     const m = new Map<string, string>();
-    properties.forEach((p) => m.set(p.id, p.name || p.address));
+    properties.forEach((p) => m.set(p.id, propertyLabel(p)));
     return m;
   }, [properties]);
 
@@ -169,7 +170,7 @@ export default function TransactionsPage() {
       if (statusFilter !== "all" && statusFilter !== "review" && t.status !== statusFilter)
         return false;
       if (!q) return true;
-      return [t.name, t.propertyAddress, t.notes]
+      return [t.name, t.propertyName, t.propertyAddress, t.notes]
         .filter(Boolean)
         .some((s) => String(s).toLowerCase().includes(q));
     });
@@ -272,7 +273,7 @@ export default function TransactionsPage() {
         signedAmount(t),
         t.currency ?? "EUR",
         CATEGORY_LABEL[t.category] ?? t.category,
-        t.propertyAddress ?? (t.propertyId ? propertyName.get(t.propertyId) : "") ?? "",
+        t.propertyName ?? (t.propertyId ? propertyName.get(t.propertyId) : "") ?? "",
         statusLabel(t),
         t.source ?? "",
         t.paymentMethod ?? "",
@@ -412,7 +413,7 @@ export default function TransactionsPage() {
                     <option value="">Unassigned</option>
                     {properties.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.name || p.address}
+                        {propertyLabel(p)}
                       </option>
                     ))}
                   </select>
@@ -563,13 +564,13 @@ export default function TransactionsPage() {
                                 <option value="">No property</option>
                                 {properties.map((p) => (
                                   <option key={p.id} value={p.id}>
-                                    {p.name || p.address}
+                                    {propertyLabel(p)}
                                   </option>
                                 ))}
                               </select>
                             ) : (
                               <span className="text-[#A3A7AB]">
-                                {t.propertyAddress ??
+                                {t.propertyName ??
                                   (t.propertyId ? propertyName.get(t.propertyId) : null) ??
                                   "—"}
                               </span>

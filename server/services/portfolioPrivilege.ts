@@ -13,6 +13,7 @@
 
 import { db } from "../firebase";
 import { resolveOwnerPlan } from "./commission";
+import { bypassPlanLimits } from "./devBypass";
 import { loadPrivilegesConfig } from "./configCache";
 import {
   COL,
@@ -116,6 +117,7 @@ export async function hasOwnerPlanPrivilege(
   portfolioOwnerUid: string,
   privilege: OwnerPlanPrivilegeKey,
 ): Promise<boolean> {
+  if (bypassPlanLimits()) return true;
   const [plan, config] = await Promise.all([
     resolveOwnerPlan(portfolioOwnerUid),
     loadPrivilegesConfig(),

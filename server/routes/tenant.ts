@@ -6,6 +6,7 @@
 // All endpoints scope by `userId === uid` on the tenancy doc — there
 // is no `?ownerId=` here; tenants only ever see their own rentals.
 
+import { propertyLabel } from "../../shared/propertyLabel";
 import type { Express } from "express";
 import { createHash } from "node:crypto";
 import { db } from "../firebase";
@@ -194,7 +195,7 @@ export function registerTenantRoutes(app: Express): void {
             tenantId: t.id,
             unitId: t.unitId,
             propertyId: property.id,
-            name: property.address,
+            name: propertyLabel(property),
             unitLabel: unit?.label ?? "",
             rentAmount: unit?.rentAmount ?? t.rentAmount,
             nextPaymentDate,
@@ -239,7 +240,7 @@ export function registerTenantRoutes(app: Express): void {
       const propertyDocs = propertyRefs.length ? await db().getAll(...propertyRefs) : [];
       const addressById = new Map<string, string>();
       propertyDocs.forEach(
-        (s) => s.exists && addressById.set(s.id, (s.data() as Property).address),
+        (s) => s.exists && addressById.set(s.id, propertyLabel(s.data() as Property)),
       );
       res.json(
         owing.map((t) => ({
@@ -304,7 +305,7 @@ export function registerTenantRoutes(app: Express): void {
       ]);
 
       propertySnaps.forEach(
-        (s) => s.exists && propertyNameById.set(s.id, (s.data() as Property).address),
+        (s) => s.exists && propertyNameById.set(s.id, propertyLabel(s.data() as Property)),
       );
       const tenantToProperty = new Map(tenants.map((t) => [t.id, t.propertyId]));
 
@@ -427,6 +428,7 @@ export function registerTenantRoutes(app: Express): void {
               a.leaseType ??
               (property.propertyType === "Commercial" ? "Commercial Lease" : "Residential Lease"),
             address: unit?.label ? `${unit.label}, ${property.address}` : property.address,
+            propertyName: propertyLabel(property),
             landlord: ownerLabel(owner),
             monthlyRent,
             deposit: a.deposit ?? monthlyRent * 2,
@@ -1260,10 +1262,8 @@ export function registerTenantRoutes(app: Express): void {
         propertyRefs.length ? db().getAll(...propertyRefs) : Promise.resolve([]),
         tenancyRefs.length ? db().getAll(...tenancyRefs) : Promise.resolve([]),
       ]);
-      const addressById = new Map<string, string>();
-      propertyDocs.forEach(
-        (s) => s.exists && addressById.set(s.id, (s.data() as Property).address),
-      );
+      const propertyById = new Map<string, Property>();
+      propertyDocs.forEach((s) => s.exists && propertyById.set(s.id, s.data() as Property));
       const tenancyById = new Map<string, Tenant>();
       tenancyDocs.forEach((s) => s.exists && tenancyById.set(s.id, s.data() as Tenant));
 
@@ -1294,7 +1294,11 @@ export function registerTenantRoutes(app: Express): void {
           paymentMethod: t.paymentMethod ?? null,
           timestamp: t.timestamp,
           propertyId: t.propertyId ?? null,
-          propertyAddress: t.propertyId ? (addressById.get(t.propertyId) ?? null) : null,
+          propertyAddress: t.propertyId
+            ? propertyById.has(t.propertyId)
+              ? propertyLabel(propertyById.get(t.propertyId)!)
+              : null
+            : null,
           tenantId: t.tenantId ?? null,
           tenantName: tenantNameFor(t.tenantId),
           proofUrl: t.proofUrl ?? null,

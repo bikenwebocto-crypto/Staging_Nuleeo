@@ -326,7 +326,7 @@ export default function TenantsPage() {
                   <div className="flex justify-between items-start mb-1">
                     <div>
                       <h3 className="font-bold text-foreground text-base truncate pr-2">
-                        {tenant.propertyAddress ?? "—"}
+                        {tenant.propertyName || tenant.propertyAddress || "—"}
                       </h3>
                       <div className="flex items-center gap-2">
                         <p className="text-sm font-medium text-muted-foreground truncate">

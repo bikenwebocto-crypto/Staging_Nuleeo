@@ -7,6 +7,7 @@
 // owner is always allowed (authorizePortfolioRead short-circuits isSelf) and a
 // delegated contact (e.g. financial) needs edit permission + that privilege.
 
+import { propertyLabel } from "../../shared/propertyLabel";
 import type { Express } from "express";
 import { FieldValue } from "firebase-admin/firestore";
 import { db } from "../firebase";
@@ -54,6 +55,11 @@ const VALID_TX_CATEGORIES: TransactionCategory[] = [
 // How long after recording a manual activity the owner may still correct it.
 // The ledger is otherwise append-only (see Transaction in firestore-schema).
 const MANUAL_EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+const propertyFields = (p: Property | undefined) => ({
+  propertyName: p ? propertyLabel(p) : null,
+  propertyAddress: p?.address ?? null,
+});
 
 export function registerFinanceRoutes(app: Express): void {
   // Save or clear the owner's IBAN bank details. Passing an empty body
@@ -199,14 +205,12 @@ export function registerFinanceRoutes(app: Express): void {
       );
       const propertyRefs = propertyIds.map((id) => db().collection(COL.properties).doc(id));
       const propertyDocs = propertyRefs.length ? await db().getAll(...propertyRefs) : [];
-      const addressById = new Map<string, string>();
-      propertyDocs.forEach(
-        (s) => s.exists && addressById.set(s.id, (s.data() as Property).address),
-      );
+      const propertyById = new Map<string, Property>();
+      propertyDocs.forEach((s) => s.exists && propertyById.set(s.id, s.data() as Property));
 
       const payload = transactions.map((t) => ({
         ...t,
-        propertyAddress: t.propertyId ? (addressById.get(t.propertyId) ?? null) : null,
+        ...propertyFields(t.propertyId ? propertyById.get(t.propertyId) : undefined),
       }));
       res.json(payload);
     } catch (err: unknown) {

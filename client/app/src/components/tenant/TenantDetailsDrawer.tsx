@@ -180,7 +180,9 @@ export function TenantDetailsDrawer({ open, onOpenChange, tenant }: TenantDetail
               </div>
               <div>
                 <p className="text-xs text-muted-foreground font-bold uppercase">Property</p>
-                <p className="font-bold text-foreground">{tenant.propertyAddress ?? "—"}</p>
+                <p className="font-bold text-foreground">
+                  {tenant.propertyName || tenant.propertyAddress || "—"}
+                </p>
               </div>
             </div>
 

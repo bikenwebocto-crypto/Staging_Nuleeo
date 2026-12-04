@@ -106,6 +106,7 @@ export function tenantActivityDisplayType(
 }
 
 export interface TenantAgreement {
+  propertyName?: string;
   id: string;
   status: AgreementStatus;
   leaseType: LeaseType;

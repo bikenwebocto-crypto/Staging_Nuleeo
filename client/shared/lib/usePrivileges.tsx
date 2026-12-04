@@ -111,6 +111,8 @@ export function PrivilegesProvider({ children }: { children: ReactNode }) {
       return Boolean(config.platform[privilege]?.[role]);
     };
     const canOwnerPlan: PrivilegesState["canOwnerPlan"] = (privilege, plan) => {
+      // Dev-only: VITE_BYPASS_PLAN_LIMITS=true unlocks every plan feature.
+      if (import.meta.env.DEV && import.meta.env.VITE_BYPASS_PLAN_LIMITS === "true") return true;
       return Boolean(config.ownerPlan[privilege]?.[plan]);
     };
     return { config, loading, canPortfolio, canPlatform, canOwnerPlan };

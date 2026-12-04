@@ -1,3 +1,4 @@
+import { propertyLabel } from "@shared/propertyLabel";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, User as UserIcon, FileText, Home as HomeIcon } from "lucide-react";
@@ -44,12 +45,14 @@ export function useOwnerSearchItems(): SearchItem[] {
     for (const p of properties.data ?? []) {
       items.push({
         id: `property:${p.id}`,
-        label: p.address || p.buildingName || "Untitled property",
+        label: propertyLabel(p),
         sublabel: [p.city, p.country].filter(Boolean).join(", ") || undefined,
         group: "Properties",
         href: `/properties/${p.id}`,
         icon: Building2,
-        keywords: [p.city, p.country, p.postalCode, p.buildingName].filter((x): x is string => !!x),
+        keywords: [p.address, p.city, p.country, p.postalCode, p.buildingName].filter(
+          (x): x is string => !!x,
+        ),
       });
     }
 
@@ -57,23 +60,27 @@ export function useOwnerSearchItems(): SearchItem[] {
       items.push({
         id: `tenant:${t.id}`,
         label: t.name,
-        sublabel: t.email || t.propertyAddress || undefined,
+        sublabel: t.email || t.propertyName || t.propertyAddress || undefined,
         group: "Tenants",
         href: `/tenants/${t.id}`,
         icon: UserIcon,
-        keywords: [t.email, t.phone, t.propertyAddress].filter((x): x is string => !!x),
+        keywords: [t.email, t.phone, t.propertyName, t.propertyAddress].filter(
+          (x): x is string => !!x,
+        ),
       });
     }
 
     for (const a of agreements.data ?? []) {
       items.push({
         id: `agreement:${a.id}`,
-        label: `${a.tenantName} · ${a.address}`,
+        label: `${a.tenantName} · ${a.propertyName || a.address}`,
         sublabel: `${a.status} · ${a.leaseType}`,
         group: "Agreements",
         href: `/owner/agreements/${a.id}`,
         icon: FileText,
-        keywords: [a.tenantEmail, a.address, a.status].filter((x): x is string => !!x),
+        keywords: [a.tenantEmail, a.propertyName, a.address, a.status].filter(
+          (x): x is string => !!x,
+        ),
       });
     }
 
@@ -112,7 +119,7 @@ export function useTenantSearchItems(): SearchItem[] {
     for (const a of agreements.data ?? []) {
       items.push({
         id: `agreement:${a.id}`,
-        label: a.address,
+        label: a.propertyName || a.address,
         sublabel: `${a.landlord} · ${a.status}`,
         group: "Agreements",
         href: `/tenant/agreements`,

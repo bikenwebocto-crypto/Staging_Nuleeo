@@ -750,7 +750,9 @@ function RecentRow({
           )}
         </div>
         <p className="truncate text-[11px]" style={{ color: PALETTE.muted }}>
-          {tx.propertyAddress ? `${tx.propertyAddress} · ` : ""}
+          {tx.propertyName || tx.propertyAddress
+            ? `${tx.propertyName || tx.propertyAddress} · `
+            : ""}
           {formatDateTime(tx.timestamp)}
         </p>
       </div>

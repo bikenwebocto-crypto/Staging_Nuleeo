@@ -967,11 +967,7 @@ function UseStep({ property, onDirty, registerSubmit }: StepProps) {
 
   return (
     <div className="space-y-3">
-      <AddTenantDrawer
-        open={addOpen}
-        onOpenChange={setAddOpen}
-        propertyAddress={property.address}
-      />
+      <AddTenantDrawer open={addOpen} onOpenChange={setAddOpen} propertyId={property.id} />
       <div role="radiogroup" aria-label="Use" className="space-y-3">
         {options.map((o) => {
           const on = use === o.value;

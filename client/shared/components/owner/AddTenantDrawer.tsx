@@ -1,3 +1,4 @@
+import { propertyLabel } from "@shared/propertyLabel";
 import { useState, useEffect } from "react";
 import { Home, Euro, Calendar, Clock, RefreshCw, FileText, Mail, CheckCircle2 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,6 +17,8 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 interface OwnerPropertyOption {
   id: string;
   address: string;
+  name?: string;
+  unitLabel?: string;
   unitCount?: number;
   occupied?: boolean;
   propertyUse?: "hold" | "rent" | "owner_occupied";
@@ -25,10 +28,10 @@ interface OwnerPropertyOption {
 interface AddTenantDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  propertyAddress?: string;
+  propertyId?: string;
 }
 
-export function AddTenantDrawer({ open, onOpenChange, propertyAddress }: AddTenantDrawerProps) {
+export function AddTenantDrawer({ open, onOpenChange, propertyId }: AddTenantDrawerProps) {
   const { toast } = useToast();
   const { firebaseUser } = useAuth();
   const qc = useQueryClient();
@@ -69,7 +72,6 @@ export function AddTenantDrawer({ open, onOpenChange, propertyAddress }: AddTena
   // Form State
   const [tenantEmail, setTenantEmail] = useState("");
   const [needsPayoutMethod, setNeedsPayoutMethod] = useState(false);
-  const [property, setProperty] = useState(propertyAddress || "");
   const [deposit, setDeposit] = useState("");
   const [rentAmount, setRentAmount] = useState("");
   const [signatureDate, setSignatureDate] = useState("");
@@ -92,7 +94,7 @@ export function AddTenantDrawer({ open, onOpenChange, propertyAddress }: AddTena
   // silently discarded.
   const isDirty =
     tenantEmail.trim().length > 0 ||
-    (!propertyAddress && property.trim().length > 0) ||
+    (!propertyId && selectedPropertyId.length > 0) ||
     deposit.trim().length > 0 ||
     rentAmount.trim().length > 0 ||
     signatureDate.length > 0 ||
@@ -125,9 +127,6 @@ export function AddTenantDrawer({ open, onOpenChange, propertyAddress }: AddTena
 
   useEffect(() => {
     if (open) {
-      if (propertyAddress) {
-        setProperty(propertyAddress);
-      }
       setAddStage(1);
     } else {
       // Reset form
@@ -153,15 +152,14 @@ export function AddTenantDrawer({ open, onOpenChange, propertyAddress }: AddTena
       setSelectedPropertyId("");
       setIsSubmitting(false);
     }
-  }, [open, propertyAddress]);
+  }, [open]);
 
-  // Preselect the property whose address matches the prop, once both the
-  // dropdown data and the prop are available.
+  // Preselect by id (addresses aren't unique), once the dropdown data is in.
   useEffect(() => {
-    if (!open || !propertyAddress || selectableProperties.length === 0) return;
-    const match = selectableProperties.find((p) => p.address === propertyAddress);
+    if (!open || !propertyId || selectableProperties.length === 0) return;
+    const match = selectableProperties.find((p) => p.id === propertyId);
     if (match) setSelectedPropertyId(match.id);
-  }, [open, propertyAddress, selectableProperties]);
+  }, [open, propertyId, selectableProperties]);
 
   const isStageValid = () => {
     if (addStage === 1) return EMAIL_RE.test(tenantEmail.trim()) && !!selectedPropertyId;
@@ -414,11 +412,7 @@ export function AddTenantDrawer({ open, onOpenChange, propertyAddress }: AddTena
                   </div>
                   <select
                     value={selectedPropertyId}
-                    onChange={(e) => {
-                      setSelectedPropertyId(e.target.value);
-                      const match = selectableProperties.find((p) => p.id === e.target.value);
-                      setProperty(match?.address ?? "");
-                    }}
+                    onChange={(e) => setSelectedPropertyId(e.target.value)}
                     className="w-full bg-background border border-border rounded-xl pl-11 pr-4 py-3.5 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition font-medium appearance-none"
                   >
                     <option value="" disabled>
@@ -428,7 +422,7 @@ export function AddTenantDrawer({ open, onOpenChange, propertyAddress }: AddTena
                     </option>
                     {selectableProperties.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.address}
+                        {propertyLabel(p)}
                       </option>
                     ))}
                   </select>

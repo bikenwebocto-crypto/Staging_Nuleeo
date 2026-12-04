@@ -177,7 +177,9 @@ export default function TenantAgreementsPage() {
                           <h2 className="text-2xl font-bold text-white mb-1">
                             {agreement.leaseType}
                           </h2>
-                          <p className="text-sm text-white/80 font-medium">{agreement.address}</p>
+                          <p className="text-sm text-white/80 font-medium">
+                            {agreement.propertyName || agreement.address}
+                          </p>
                           <p className="text-xs text-white/60 font-bold mt-1 uppercase tracking-wider">
                             {agreement.landlord}
                           </p>
@@ -462,7 +464,9 @@ export default function TenantAgreementsPage() {
                         <h2 className="text-2xl font-bold text-white mb-1">
                           {agreement.leaseType}
                         </h2>
-                        <p className="text-sm text-white/80 font-medium">{agreement.address}</p>
+                        <p className="text-sm text-white/80 font-medium">
+                          {agreement.propertyName || agreement.address}
+                        </p>
                         <p className="text-xs text-white/60 font-bold mt-1 uppercase tracking-wider">
                           {agreement.landlord}
                         </p>

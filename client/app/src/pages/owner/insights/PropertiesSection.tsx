@@ -123,9 +123,7 @@ export function PropertiesSection({
                           <div className="w-8 h-8 rounded-lg bg-secondary overflow-hidden shrink-0">
                             <PropertyImage src={r.image} alt={r.address} iconSize={14} />
                           </div>
-                          <span className="truncate text-foreground font-medium">
-                            {r.address.split(",")[0]}
-                          </span>
+                          <span className="truncate text-foreground font-medium">{r.address}</span>
                         </div>
                       </td>
                       <td className="px-3 py-3 text-right tabular-nums text-foreground">
@@ -160,7 +158,7 @@ export function PropertiesSection({
                       <PropertyImage src={r.image} alt={r.address} iconSize={15} />
                     </div>
                     <span className="truncate text-foreground font-medium text-sm">
-                      {r.address.split(",")[0]}
+                      {r.address}
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
@@ -218,7 +216,7 @@ export function PropertiesSection({
                       width: `${(r.profit / totalProfit) * 100}%`,
                       backgroundColor: Object.values(TYPE_COLORS)[i % 6],
                     }}
-                    title={`${r.address.split(",")[0]} · ${formatCurrencyCompact(r.profit)}`}
+                    title={`${r.address} · ${formatCurrencyCompact(r.profit)}`}
                   />
                 ))}
               </div>
@@ -229,9 +227,7 @@ export function PropertiesSection({
                       className="w-2.5 h-2.5 rounded-full shrink-0"
                       style={{ backgroundColor: Object.values(TYPE_COLORS)[i % 6] }}
                     />
-                    <span className="text-foreground flex-1 truncate">
-                      {r.address.split(",")[0]}
-                    </span>
+                    <span className="text-foreground flex-1 truncate">{r.address}</span>
                     <span className="text-muted-foreground tabular-nums">
                       {((r.profit / totalProfit) * 100).toFixed(0)}%
                     </span>
@@ -327,9 +323,7 @@ export function PropertiesSection({
                     <PropertyImage src={p.image} alt={p.address} iconSize={16} />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <h4 className="text-sm font-bold text-foreground truncate">
-                      {p.address.split(",")[0]}
-                    </h4>
+                    <h4 className="text-sm font-bold text-foreground truncate">{p.address}</h4>
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs text-muted-foreground">
                         {y != null ? `Yield: ${y.toFixed(1)}%` : "Yield: —"}
@@ -393,7 +387,7 @@ function Callout({ row, kind }: { row: LeaderboardRow; kind: "best" | "worst" })
       </div>
       <div className="min-w-0">
         <p className="text-xs text-muted-foreground">{label}</p>
-        <p className="text-sm font-bold text-foreground truncate">{row.address.split(",")[0]}</p>
+        <p className="text-sm font-bold text-foreground truncate">{row.address}</p>
         <p
           className={`text-sm font-semibold ${row.profit < 0 ? "text-destructive" : "text-foreground"}`}
         >

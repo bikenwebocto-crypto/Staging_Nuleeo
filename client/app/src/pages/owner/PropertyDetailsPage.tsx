@@ -400,7 +400,7 @@ export default function PropertyDetailsPage() {
       <AddTenantDrawer
         open={isAddTenantOpen}
         onOpenChange={setIsAddTenantOpen}
-        propertyAddress={property.address}
+        propertyId={property.id}
       />
       <PricingModal open={isPricingOpen} onOpenChange={setIsPricingOpen} />
       {isSelf ? (
