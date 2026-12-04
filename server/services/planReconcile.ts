@@ -25,6 +25,7 @@
 // Both downgrade pieces happen inside ONE reconcile call so the side effects
 // are coherent.
 
+import { OWNER_PLAN_CHECKS_ENABLED } from "../../shared/ownerPlanChecks";
 import { FieldValue } from "firebase-admin/firestore";
 import { db } from "../firebase";
 import { logError, logWarn } from "./log";
@@ -328,7 +329,7 @@ export async function reconcileAfterPlanChange(
   // Only act on actual downgrades. Upgrades + lateral changes (basic→basic)
   // need no cleanup — they just unlock more, never restrict. (Re-upgrade
   // restoration is reactivateAfterPlanUpgrade, called separately.)
-  if (PLAN_RANK[newPlan] >= PLAN_RANK[oldPlan]) {
+  if (!OWNER_PLAN_CHECKS_ENABLED || PLAN_RANK[newPlan] >= PLAN_RANK[oldPlan]) {
     return null;
   }
 

@@ -12,6 +12,7 @@ import {
   type OwnerPlanKey,
 } from "@shared/firestore-schema";
 import { SOCIAL_ICONS } from "@ui/components/SocialIcons";
+import { OWNER_PLAN_CHECKS_ENABLED } from "@shared/ownerPlanChecks";
 
 // Minimal nav item shape the sidebar needs. Each app's full menu config carries
 // additional fields (privilege, etc); the caller filters those out before passing.
@@ -192,7 +193,7 @@ export function DesktopSidebar({
 
         {abovePlanSlot && <div className="pt-3">{abovePlanSlot}</div>}
 
-        {role === "owner" && (
+        {OWNER_PLAN_CHECKS_ENABLED && role === "owner" && (
           <div className="mt-auto pt-6 border-t border-border">
             <div
               onClick={() => setIsPricingOpen(true)}

@@ -9,13 +9,11 @@ import { X } from "lucide-react";
 import { PAGE_CONTAINER_CLASSNAME } from "@/components/common/AppLayout";
 import { Field, PillInput, PillSelect, PILL_SOLID } from "@/components/owner/property/ui";
 import { useActivePortfolio } from "@/lib/activePortfolio";
-import { useActivePortfolioPlan } from "@/lib/useActivePortfolioPlan";
 import { useCreateAgreement, useOwnerProperties, type OwnerProperty } from "@/lib/ownerQueries";
 import { useConfirm } from "@ui/components/common/ConfirmDialog";
 import { PricingModal } from "@ui/components/common/PricingModal";
 import { useToast } from "@ui/hooks/use-toast";
 import { parseApiError } from "@ui/lib/queryClient";
-import { useCanOwnerPlan, usePrivileges } from "@ui/lib/usePrivileges";
 import { cn } from "@ui/lib/utils";
 import { TENANTS_LEASES_PATH } from "./TenantsLeasesPage";
 
@@ -89,14 +87,6 @@ export default function AddTenantPage() {
   const { isSelf } = useActivePortfolio();
   const { data: properties = [] } = useOwnerProperties();
   const createAgreement = useCreateAgreement();
-  // Mirrors the server gate on POST /api/owner/agreements.
-  const { plan, loading: planLoading } = useActivePortfolioPlan();
-  const { loading: privilegesLoading } = usePrivileges();
-  const canPlan = useCanOwnerPlan(plan);
-  const planBlocked =
-    !planLoading &&
-    !privilegesLoading &&
-    !(canPlan("tenants.invite") && canPlan("contracts.create"));
   const [pricingOpen, setPricingOpen] = useState(false);
 
   const options = useMemo(() => {
@@ -173,10 +163,6 @@ export default function AddTenantPage() {
   };
 
   const save = async () => {
-    if (planBlocked) {
-      setPricingOpen(true);
-      return;
-    }
     if (!validate()) return;
     setNeedsPayout(false);
     try {
@@ -266,19 +252,6 @@ export default function AddTenantPage() {
               Add their details and lease. Invite them to the tenant portal now or later.
             </p>
           </header>
-
-          {planBlocked ? (
-            <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
-              Your plan doesn&apos;t include adding tenants.{" "}
-              <button
-                type="button"
-                onClick={() => setPricingOpen(true)}
-                className="font-medium underline"
-              >
-                View plans
-              </button>
-            </div>
-          ) : null}
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="First name" error={errors.first}>

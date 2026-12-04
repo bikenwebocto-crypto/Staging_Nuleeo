@@ -43,6 +43,8 @@ const state: {
 //   collection(portfolioAccessContacts).where(portfolioId,==,P).where(contactUserId,==,Y).get()
 //   collection(tenants).where(portfolioId,==,P).where(userId,==,Y).limit(1).get()
 // We accumulate .where() filters, then materialise the matching docs on .get().
+// These tests cover enforcement, so turn the master switch on here.
+vi.mock("../../shared/ownerPlanChecks", () => ({ OWNER_PLAN_CHECKS_ENABLED: true }));
 vi.mock("../firebase", () => {
   const makeQuery = (rows: Array<Record<string, unknown>>, filters: Array<[string, unknown]>) => ({
     where(field: string, _op: string, value: unknown) {

@@ -9,6 +9,7 @@
 //
 // Returns `{ cap: null }` for unlimited, otherwise the integer cap.
 
+import { OWNER_PLAN_CHECKS_ENABLED } from "../../shared/ownerPlanChecks";
 import { db } from "../firebase";
 import { COL, DEFAULT_PLAN_LABELS, type OwnerPlanKey } from "../../shared/firestore-schema";
 import { resolveOwnerPlan } from "./commission";
@@ -62,7 +63,8 @@ export async function resolveUnitCap(ownerUid: string): Promise<UnitCapInfo> {
   // Privilege override — Business (and anyone an admin grants
   // units.unlimited via the matrix) skips the cap entirely.
   const unlimitedGrant = Boolean(privileges.ownerPlan["units.unlimited"]?.[plan]);
-  if (unlimitedGrant || bypassPlanLimits()) return { plan, cap: null, used };
+  if (!OWNER_PLAN_CHECKS_ENABLED || unlimitedGrant || bypassPlanLimits())
+    return { plan, cap: null, used };
 
   const cap = labels.plans[plan]?.unitCap ?? DEFAULT_PLAN_LABELS.plans[plan].unitCap;
   return { plan, cap, used };

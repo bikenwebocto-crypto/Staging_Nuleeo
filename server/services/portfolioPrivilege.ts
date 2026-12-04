@@ -11,6 +11,7 @@
 // requireSelfPortfolioPrivilege) live in routes.ts because they're
 // only constructed there and passed to per-domain modules as deps.
 
+import { OWNER_PLAN_CHECKS_ENABLED } from "../../shared/ownerPlanChecks";
 import { db } from "../firebase";
 import { resolveOwnerPlan } from "./commission";
 import { bypassPlanLimits } from "./devBypass";
@@ -117,7 +118,7 @@ export async function hasOwnerPlanPrivilege(
   portfolioOwnerUid: string,
   privilege: OwnerPlanPrivilegeKey,
 ): Promise<boolean> {
-  if (bypassPlanLimits()) return true;
+  if (!OWNER_PLAN_CHECKS_ENABLED || bypassPlanLimits()) return true;
   const [plan, config] = await Promise.all([
     resolveOwnerPlan(portfolioOwnerUid),
     loadPrivilegesConfig(),

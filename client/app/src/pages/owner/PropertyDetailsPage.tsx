@@ -675,11 +675,7 @@ export default function PropertyDetailsPage() {
                     {canEdit ? (
                       <button
                         type="button"
-                        onClick={() =>
-                          canPlan("tenants.invite")
-                            ? setIsAddTenantOpen(true)
-                            : setIsPricingOpen(true)
-                        }
+                        onClick={() => setIsAddTenantOpen(true)}
                         className={NOTICE_BTN}
                       >
                         <Plus size={14} className="mr-1 inline" aria-hidden="true" />
@@ -778,9 +774,7 @@ export default function PropertyDetailsPage() {
             tenant={displayTenant}
             agreement={displayAgreement}
             history={occupancyHistory}
-            onAdd={() =>
-              canPlan("tenants.invite") ? setIsAddTenantOpen(true) : setIsPricingOpen(true)
-            }
+            onAdd={() => setIsAddTenantOpen(true)}
             canEdit={canEdit}
           />
         ) : null}

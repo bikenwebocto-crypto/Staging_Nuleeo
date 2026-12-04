@@ -7,6 +7,7 @@ import {
   AccordionTrigger,
 } from "@ui/components/ui/accordion";
 import { useHideMobileHeader } from "@/components/common/AppLayout";
+import { OWNER_PLAN_CHECKS_ENABLED } from "@shared/ownerPlanChecks";
 
 export default function FAQPage() {
   useHideMobileHeader();
@@ -42,7 +43,7 @@ export default function FAQPage() {
       answer:
         "We support major credit and debit cards via Stripe, plus direct bank transfers (IBAN) for rent collection.",
     },
-  ];
+  ].filter((faq) => OWNER_PLAN_CHECKS_ENABLED || !/\bplan\b/i.test(faq.question));
 
   return (
     <>

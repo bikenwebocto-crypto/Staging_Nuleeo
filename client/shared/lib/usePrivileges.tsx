@@ -9,6 +9,7 @@
 // in /admin/settings causes every signed-in user to see the new gates
 // within ~1s without a reload.
 
+import { OWNER_PLAN_CHECKS_ENABLED } from "@shared/ownerPlanChecks";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "./firebase";
@@ -160,6 +161,7 @@ export function useCanPortfolio(
 export function useCanOwnerPlan(plan: OwnerPlanKey | undefined | null) {
   const { canOwnerPlan } = usePrivileges();
   return (privilege: OwnerPlanPrivilegeKey): boolean => {
+    if (!OWNER_PLAN_CHECKS_ENABLED) return true;
     if (!plan) return false;
     return canOwnerPlan(privilege, plan);
   };

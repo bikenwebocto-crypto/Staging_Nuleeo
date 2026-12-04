@@ -30,6 +30,7 @@ import { Switch } from "@ui/components/ui/switch";
 import { useLocation } from "wouter";
 import { SignInMethodsDialog, GoogleIcon } from "@ui/components/common/SignInMethodsDialog";
 import { PricingModal } from "@ui/components/common/PricingModal";
+import { OWNER_PLAN_CHECKS_ENABLED } from "@shared/ownerPlanChecks";
 import { useAuth } from "@ui/lib/useAuth";
 import { usePlan } from "@ui/lib/usePlan";
 import { useOneSignalSubscription, describePushUnavailable } from "@ui/lib/onesignal";
@@ -702,8 +703,9 @@ export default function TenantSettingsPage() {
               <img src="/landlord-hero.jpg" alt="Landlord" className="w-full object-contain" />
             </div>
             <p className="text-sm text-muted-foreground mb-4">
-              Turn on Landlord View to add and manage your own properties. The free Starter plan
-              gets you started; upgrade later for advanced features.
+              Turn on Landlord View to add and manage your own properties.
+              {OWNER_PLAN_CHECKS_ENABLED &&
+                " The free Starter plan gets you started; upgrade later for advanced features."}
             </p>
             <div className="grid grid-cols-2 gap-3 mb-2">
               {[
@@ -734,15 +736,17 @@ export default function TenantSettingsPage() {
               {activateSaving ? "Activating…" : "Activate Landlord View"}
               {!activateSaving && <ArrowRight size={16} />}
             </button>
-            <button
-              onClick={() => {
-                setActivateDialogOpen(false);
-                setPricingOpen(true);
-              }}
-              className="w-full py-2 text-sm text-muted-foreground hover:text-foreground transition"
-            >
-              See plans first
-            </button>
+            {OWNER_PLAN_CHECKS_ENABLED && (
+              <button
+                onClick={() => {
+                  setActivateDialogOpen(false);
+                  setPricingOpen(true);
+                }}
+                className="w-full py-2 text-sm text-muted-foreground hover:text-foreground transition"
+              >
+                See plans first
+              </button>
+            )}
             <button
               onClick={() => setActivateDialogOpen(false)}
               className="w-full py-2 text-sm text-muted-foreground hover:text-foreground transition"

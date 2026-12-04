@@ -21,15 +21,11 @@ import { useToast } from "@ui/hooks/use-toast";
 import { AddTenantDrawer } from "@ui/components/owner/AddTenantDrawer";
 import { TenantDetailsDrawer } from "@/components/tenant/TenantDetailsDrawer";
 import { PricingModal } from "@ui/components/common/PricingModal";
-import { useActivePortfolioPlan } from "@/lib/useActivePortfolioPlan";
-import { useCanOwnerPlan } from "@ui/lib/usePrivileges";
 
 // List route; the open tenant lives at `${TENANTS_PATH}/:id`.
 const TENANTS_PATH = "/tenants";
 
 export default function TenantsPage() {
-  const { plan } = useActivePortfolioPlan();
-  const canPlan = useCanOwnerPlan(plan);
   const [searchQuery, setSearchQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "active" | "expired" | "pending">("all");
   const [isAddTenantOpen, setIsAddTenantOpen] = useState(false);
@@ -175,11 +171,7 @@ export default function TenantsPage() {
   });
 
   const handleAddTenantClick = () => {
-    if (!canPlan("tenants.invite")) {
-      setIsPricingOpen(true);
-    } else {
-      setIsAddTenantOpen(true);
-    }
+    setIsAddTenantOpen(true);
   };
 
   const headerActions = isSelf ? (

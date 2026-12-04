@@ -636,8 +636,8 @@ export function registerPortfolioRoutes(
 
   // POST /api/owner/agreements — create a Tenant + Agreement for one
   // of the caller's own properties. Backs the AddTenantDrawer
-  // ("Add Agreement") on the user app. Gated on tenants.invite so the
-  // paywall the UI shows is also real at the edge.
+  // ("Add Agreement") on the user app. Available on every
+  // owner plan.
   //
   // If the target email already has a Firebase Auth account, no invite
   // link is generated and the existing user is linked to the new
@@ -646,558 +646,540 @@ export function registerPortfolioRoutes(
   // via a returned password-reset link); the tenancy is stored with
   // userId=null + status="invited" and /api/me auto-links it when the
   // real tenant signs up.
-  app.post(
-    "/api/owner/agreements",
-    requireAuth,
-    // The endpoint creates a Tenant doc AND an Agreement doc, so it
-    // requires both privileges. tenants.invite is checked first (it's
-    // the user-facing label on the button); contracts.create is the
-    // underlying document-creation capability. Defaults match, but an
-    // admin who narrows either matrix column blocks this endpoint
-    // accordingly.
-    requireOwnerPlanPrivilege("tenants.invite"),
-    requireOwnerPlanPrivilege("contracts.create"),
-    async (req, res) => {
-      const { uid: callerUid } = req.user!;
-      const body = (req.body ?? {}) as Record<string, unknown>;
-      const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
-      const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+  app.post("/api/owner/agreements", requireAuth, async (req, res) => {
+    const { uid: callerUid } = req.user!;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+    const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 
-      const tenantEmail = str(body.tenantEmail).toLowerCase();
-      const propertyId = str(body.propertyId);
-      const rentAmount = num(body.rentAmount) ?? 0;
-      const deposit = num(body.deposit) ?? 0;
-      const startDate = str(body.startDate);
-      // Optional extras from Add asset → Add tenant.
-      const tenantName = sanitizeText(str(body.tenantName, 120), 120) || undefined;
-      const tenantPhone = str(body.tenantPhone, 40).replace(/[^\d+()\s-]/g, "") || undefined;
-      const sendInvite = body.sendInvite !== false;
-      const endReminderDate = /^\d{4}-\d{2}-\d{2}$/.test(str(body.endReminderDate, 10))
-        ? str(body.endReminderDate, 10)
+    const tenantEmail = str(body.tenantEmail).toLowerCase();
+    const propertyId = str(body.propertyId);
+    const rentAmount = num(body.rentAmount) ?? 0;
+    const deposit = num(body.deposit) ?? 0;
+    const startDate = str(body.startDate);
+    // Optional extras from Add asset → Add tenant.
+    const tenantName = sanitizeText(str(body.tenantName, 120), 120) || undefined;
+    const tenantPhone = str(body.tenantPhone, 40).replace(/[^\d+()\s-]/g, "") || undefined;
+    const sendInvite = body.sendInvite !== false;
+    const endReminderDate = /^\d{4}-\d{2}-\d{2}$/.test(str(body.endReminderDate, 10))
+      ? str(body.endReminderDate, 10)
+      : undefined;
+    const signatureDate = str(body.signatureDate) || undefined;
+    const nextPaymentDate = str(body.nextPaymentDate) || undefined;
+    // The day of the month rent falls due. The form doesn't collect it
+    // separately, so derive it from the day component of the owner-chosen
+    // next payment date — this is what the agreement document shows.
+    const paymentDayOfMonth =
+      nextPaymentDate && !Number.isNaN(Date.parse(nextPaymentDate))
+        ? new Date(nextPaymentDate).getUTCDate()
         : undefined;
-      const signatureDate = str(body.signatureDate) || undefined;
-      const nextPaymentDate = str(body.nextPaymentDate) || undefined;
-      // The day of the month rent falls due. The form doesn't collect it
-      // separately, so derive it from the day component of the owner-chosen
-      // next payment date — this is what the agreement document shows.
-      const paymentDayOfMonth =
-        nextPaymentDate && !Number.isNaN(Date.parse(nextPaymentDate))
-          ? new Date(nextPaymentDate).getUTCDate()
-          : undefined;
-      const prepaidRents = num(body.prepaidRents);
-      const rentFreePeriodMonths = num(body.rentFreePeriodMonths);
-      // Push the first *chargeable* due date past BOTH the prepaid window (rent
-      // already paid up front) AND the rent-free window (months granted free),
-      // so the rent-reminder cron doesn't dun the tenant during either. The two
-      // offsets STACK (e.g. 3 prepaid + 2 rent-free → first due 5 months out).
-      // (Values are in months; advancing by months also lands on the right
-      // boundary for quarterly/yearly leases when each is a whole number of
-      // periods.) Negative/fractional values are rejected by the validation
-      // block below; the max/floor here is belt-and-braces. Applied once here at
-      // creation; the PATCH edit
-      // endpoint never writes nextPaymentDate/prepaidRents, so this offset is
-      // not re-applied (no double-count).
-      const freeMonthsOffset =
-        Math.max(0, Math.floor(prepaidRents ?? 0)) +
-        Math.max(0, Math.floor(rentFreePeriodMonths ?? 0));
-      const effectiveNextPaymentDate =
-        nextPaymentDate && freeMonthsOffset > 0
-          ? advanceMonths(nextPaymentDate, freeMonthsOffset)
-          : nextPaymentDate;
-      const rentalDurationMonths = num(body.rentalDurationMonths) ?? 12;
-      const noticePeriodMonths = num(body.noticePeriodMonths);
-      const fixedRenewalMonths = num(body.fixedRenewalMonths);
-      const ownerIndexation = num(body.ownerIndexation);
-      const indexationDelay = num(body.indexationDelay);
-      // Free-text clauses. Generous cap (str defaults to 200) so a full
-      // page of conditions survives; empty string → undefined so we don't
-      // persist a blank field.
-      const termsAndConditions = str(body.termsAndConditions, 20000) || undefined;
+    const prepaidRents = num(body.prepaidRents);
+    const rentFreePeriodMonths = num(body.rentFreePeriodMonths);
+    // Push the first *chargeable* due date past BOTH the prepaid window (rent
+    // already paid up front) AND the rent-free window (months granted free),
+    // so the rent-reminder cron doesn't dun the tenant during either. The two
+    // offsets STACK (e.g. 3 prepaid + 2 rent-free → first due 5 months out).
+    // (Values are in months; advancing by months also lands on the right
+    // boundary for quarterly/yearly leases when each is a whole number of
+    // periods.) Negative/fractional values are rejected by the validation
+    // block below; the max/floor here is belt-and-braces. Applied once here at
+    // creation; the PATCH edit
+    // endpoint never writes nextPaymentDate/prepaidRents, so this offset is
+    // not re-applied (no double-count).
+    const freeMonthsOffset =
+      Math.max(0, Math.floor(prepaidRents ?? 0)) +
+      Math.max(0, Math.floor(rentFreePeriodMonths ?? 0));
+    const effectiveNextPaymentDate =
+      nextPaymentDate && freeMonthsOffset > 0
+        ? advanceMonths(nextPaymentDate, freeMonthsOffset)
+        : nextPaymentDate;
+    const rentalDurationMonths = num(body.rentalDurationMonths) ?? 12;
+    const noticePeriodMonths = num(body.noticePeriodMonths);
+    const fixedRenewalMonths = num(body.fixedRenewalMonths);
+    const ownerIndexation = num(body.ownerIndexation);
+    const indexationDelay = num(body.indexationDelay);
+    // Free-text clauses. Generous cap (str defaults to 200) so a full
+    // page of conditions survives; empty string → undefined so we don't
+    // persist a blank field.
+    const termsAndConditions = str(body.termsAndConditions, 20000) || undefined;
 
-      const FREQS: PaymentFrequency[] = ["monthly", "quarterly", "yearly"];
-      const paymentFrequency: PaymentFrequency = FREQS.includes(
-        body.paymentFrequency as PaymentFrequency,
-      )
-        ? (body.paymentFrequency as PaymentFrequency)
-        : "monthly";
-      const indexationFrequency: PaymentFrequency = FREQS.includes(
-        body.indexationFrequency as PaymentFrequency,
-      )
-        ? (body.indexationFrequency as PaymentFrequency)
-        : "yearly";
-      const AUTO_RENEW: AutoRenewalMode[] = ["none", "auto", "fixed"];
-      const autoRenewal: AutoRenewalMode = AUTO_RENEW.includes(body.autoRenewal as AutoRenewalMode)
-        ? (body.autoRenewal as AutoRenewalMode)
-        : "none";
-      const CPI_TYPES: CpiIndexationType[] = ["fixed", "cpi", "custom"];
-      const cpiType: CpiIndexationType | undefined = CPI_TYPES.includes(
-        body.cpiType as CpiIndexationType,
-      )
-        ? (body.cpiType as CpiIndexationType)
-        : undefined;
+    const FREQS: PaymentFrequency[] = ["monthly", "quarterly", "yearly"];
+    const paymentFrequency: PaymentFrequency = FREQS.includes(
+      body.paymentFrequency as PaymentFrequency,
+    )
+      ? (body.paymentFrequency as PaymentFrequency)
+      : "monthly";
+    const indexationFrequency: PaymentFrequency = FREQS.includes(
+      body.indexationFrequency as PaymentFrequency,
+    )
+      ? (body.indexationFrequency as PaymentFrequency)
+      : "yearly";
+    const AUTO_RENEW: AutoRenewalMode[] = ["none", "auto", "fixed"];
+    const autoRenewal: AutoRenewalMode = AUTO_RENEW.includes(body.autoRenewal as AutoRenewalMode)
+      ? (body.autoRenewal as AutoRenewalMode)
+      : "none";
+    const CPI_TYPES: CpiIndexationType[] = ["fixed", "cpi", "custom"];
+    const cpiType: CpiIndexationType | undefined = CPI_TYPES.includes(
+      body.cpiType as CpiIndexationType,
+    )
+      ? (body.cpiType as CpiIndexationType)
+      : undefined;
 
-      // Validate up front so we don't half-create.
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(tenantEmail)) {
-        return res.status(400).json({ error: "valid tenantEmail is required" });
-      }
-      if (!propertyId) {
-        return res.status(400).json({ error: "propertyId is required" });
-      }
-      if (rentAmount <= 0) {
-        return res.status(400).json({ error: "rentAmount must be positive" });
-      }
-      if (!startDate || Number.isNaN(Date.parse(startDate))) {
-        return res.status(400).json({ error: "startDate is required (YYYY-MM-DD)" });
-      }
-      // Bound the indexation rate so the daily sweep can't auto-apply a
-      // runaway compound increase from a typo or a crafted request. The
-      // client is UI-only; this is the real gate. See MAX_INDEXATION_RATE_PCT.
-      if (
-        ownerIndexation !== undefined &&
-        (ownerIndexation < 0 || ownerIndexation > MAX_INDEXATION_RATE_PCT)
-      ) {
+    // Validate up front so we don't half-create.
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(tenantEmail)) {
+      return res.status(400).json({ error: "valid tenantEmail is required" });
+    }
+    if (!propertyId) {
+      return res.status(400).json({ error: "propertyId is required" });
+    }
+    if (rentAmount <= 0) {
+      return res.status(400).json({ error: "rentAmount must be positive" });
+    }
+    if (!startDate || Number.isNaN(Date.parse(startDate))) {
+      return res.status(400).json({ error: "startDate is required (YYYY-MM-DD)" });
+    }
+    // Bound the indexation rate so the daily sweep can't auto-apply a
+    // runaway compound increase from a typo or a crafted request. The
+    // client is UI-only; this is the real gate. See MAX_INDEXATION_RATE_PCT.
+    if (
+      ownerIndexation !== undefined &&
+      (ownerIndexation < 0 || ownerIndexation > MAX_INDEXATION_RATE_PCT)
+    ) {
+      return res.status(400).json({
+        error: `Indexation rate must be between 0 and ${MAX_INDEXATION_RATE_PCT}%`,
+      });
+    }
+    // Non-negative deposit — mirror the PATCH-edit guard so a direct POST
+    // can't persist a negative deposit into the lease/PDF.
+    if (deposit < 0) {
+      return res.status(400).json({ error: "Deposit can't be negative" });
+    }
+    // Lease term must be a sane positive whole number of months. The client
+    // <select> caps the choice, but the server is the real gate: a direct POST
+    // with a negative or fractional value would otherwise produce an endDate
+    // BEFORE startDate (advanceMonths below) and a corrupted agreementValue.
+    // Mirrors the PATCH guard's "end date must be after start date" invariant.
+    if (
+      !Number.isInteger(rentalDurationMonths) ||
+      rentalDurationMonths < 1 ||
+      rentalDurationMonths > 600
+    ) {
+      return res.status(400).json({
+        error: "Lease duration must be a whole number of months between 1 and 600",
+      });
+    }
+    // Bound the lease's month-count fields. The client caps these via <select>,
+    // but a direct POST must not persist negatives / fractions / absurd values:
+    // a huge prepaid pushes the first due date decades out, a negative is
+    // silently stored on the lease + PDF. Each is a whole number of months
+    // within the lease term — same posture as the deposit / indexation guards.
+    const monthFields: Array<[string, number | undefined]> = [
+      ["prepaidRents", prepaidRents],
+      ["rentFreePeriodMonths", rentFreePeriodMonths],
+      ["noticePeriodMonths", noticePeriodMonths],
+      ["indexationDelay", indexationDelay],
+    ];
+    for (const [label, val] of monthFields) {
+      if (val !== undefined && (!Number.isInteger(val) || val < 0 || val > rentalDurationMonths)) {
         return res.status(400).json({
-          error: `Indexation rate must be between 0 and ${MAX_INDEXATION_RATE_PCT}%`,
+          error: `${label} must be a whole number of months between 0 and the lease term (${rentalDurationMonths}).`,
         });
       }
-      // Non-negative deposit — mirror the PATCH-edit guard so a direct POST
-      // can't persist a negative deposit into the lease/PDF.
-      if (deposit < 0) {
-        return res.status(400).json({ error: "Deposit can't be negative" });
-      }
-      // Lease term must be a sane positive whole number of months. The client
-      // <select> caps the choice, but the server is the real gate: a direct POST
-      // with a negative or fractional value would otherwise produce an endDate
-      // BEFORE startDate (advanceMonths below) and a corrupted agreementValue.
-      // Mirrors the PATCH guard's "end date must be after start date" invariant.
-      if (
-        !Number.isInteger(rentalDurationMonths) ||
-        rentalDurationMonths < 1 ||
-        rentalDurationMonths > 600
-      ) {
-        return res.status(400).json({
-          error: "Lease duration must be a whole number of months between 1 and 600",
+    }
+    // Fixed-renewal term (months each renewal extends the lease). Not bounded
+    // by the lease term — a 12-month lease can renew in 3-month steps.
+    if (
+      fixedRenewalMonths !== undefined &&
+      (!Number.isInteger(fixedRenewalMonths) || fixedRenewalMonths < 1 || fixedRenewalMonths > 600)
+    ) {
+      return res.status(400).json({
+        error: "fixedRenewalMonths must be a whole number of months between 1 and 600",
+      });
+    }
+    // The first payment can't fall before the lease starts.
+    if (
+      nextPaymentDate &&
+      (Number.isNaN(Date.parse(nextPaymentDate)) ||
+        Date.parse(nextPaymentDate) < Date.parse(startDate))
+    ) {
+      return res
+        .status(400)
+        .json({ error: "First payment date can't be before the lease start date." });
+    }
+    // A provided signing date must be a real date.
+    if (signatureDate && Number.isNaN(Date.parse(signatureDate))) {
+      return res.status(400).json({ error: "signatureDate must be a valid date (YYYY-MM-DD)." });
+    }
+    // Prepaid / rent-free months only make sense with a first-payment date to
+    // offset from. Without one, freeMonthsOffset has nothing to advance, so the
+    // synthetic prepaid income row gets no cycle offset and could double-count
+    // against a later real payment, and the reminder cron has no schedule to
+    // skip past. The shipping client always sends nextPaymentDate; this is the
+    // server-side contract a direct POST must also honor.
+    if (((prepaidRents ?? 0) > 0 || (rentFreePeriodMonths ?? 0) > 0) && !nextPaymentDate) {
+      return res.status(400).json({
+        error: "A first payment date is required when prepaid or rent-free months are set.",
+      });
+    }
+
+    try {
+      // Block agreement creation only if the owner has NO way to
+      // accept rent yet. Two payout paths qualify:
+      //   1. Stripe Connect with charges enabled (card payments via
+      //      platform).
+      //   2. Direct IBAN on the profile (bank transfer; tenants pay
+      //      out-of-band, no platform commission).
+      // We gate on connectChargesEnabled (not just connectAccountId)
+      // so a half-onboarded Connect account doesn't count. 412 + code
+      // lets the client surface the Banking prompt.
+      // Banking lives on the owner's portfolio now — agreement creation is
+      // owner-self only (mutating, no ?ownerId=), so resolve by the caller.
+      const banking = await loadPortfolioBanking(req.user!.uid);
+      const hasStripeConnect = !!banking.connectAccountId && !!banking.connectChargesEnabled;
+      const hasIbanPayout = !!banking.bankDetails?.iban;
+      // TODO: payout check is skipped when BYPASS_PAYOUT_CHECK=true (dev
+      // only) until the Banking section is working. See services/devBypass.ts.
+      if (!hasStripeConnect && !hasIbanPayout && !bypassPayoutCheck()) {
+        return res.status(412).json({
+          error: "Add a payout method before creating an agreement so your tenant can pay rent.",
+          code: "no_payment_method",
         });
       }
-      // Bound the lease's month-count fields. The client caps these via <select>,
-      // but a direct POST must not persist negatives / fractions / absurd values:
-      // a huge prepaid pushes the first due date decades out, a negative is
-      // silently stored on the lease + PDF. Each is a whole number of months
-      // within the lease term — same posture as the deposit / indexation guards.
-      const monthFields: Array<[string, number | undefined]> = [
-        ["prepaidRents", prepaidRents],
-        ["rentFreePeriodMonths", rentFreePeriodMonths],
-        ["noticePeriodMonths", noticePeriodMonths],
-        ["indexationDelay", indexationDelay],
-      ];
-      for (const [label, val] of monthFields) {
-        if (
-          val !== undefined &&
-          (!Number.isInteger(val) || val < 0 || val > rentalDurationMonths)
-        ) {
-          return res.status(400).json({
-            error: `${label} must be a whole number of months between 0 and the lease term (${rentalDurationMonths}).`,
-          });
-        }
+
+      // Confirm the property belongs to the caller before creating
+      // anything tied to it. Cross-portfolio tenant creation isn't
+      // supported here.
+      const propRef = db().collection(COL.properties).doc(propertyId);
+      const propSnap = await propRef.get();
+      if (!propSnap.exists) {
+        return res.status(404).json({ error: "Property not found" });
       }
-      // Fixed-renewal term (months each renewal extends the lease). Not bounded
-      // by the lease term — a 12-month lease can renew in 3-month steps.
-      if (
-        fixedRenewalMonths !== undefined &&
-        (!Number.isInteger(fixedRenewalMonths) ||
-          fixedRenewalMonths < 1 ||
-          fixedRenewalMonths > 600)
-      ) {
-        return res.status(400).json({
-          error: "fixedRenewalMonths must be a whole number of months between 1 and 600",
+      const property = propSnap.data() as Property;
+      if (property.ownerId !== callerUid) {
+        return res.status(403).json({ error: "Not your property" });
+      }
+      // A plan downgrade can soft-deactivate (status "inactive") a property
+      // while keeping its data. Creating a lease on it would strand an
+      // invisible tenancy on a hidden property. Mirror the tenant-side
+      // approval guard: block until the owner re-upgrades / frees a slot.
+      if (property.status === "inactive") {
+        return res.status(409).json({
+          error:
+            "This property is paused under your current plan. Re-upgrade or free a slot before adding a tenant.",
         });
       }
-      // The first payment can't fall before the lease starts.
-      if (
-        nextPaymentDate &&
-        (Number.isNaN(Date.parse(nextPaymentDate)) ||
-          Date.parse(nextPaymentDate) < Date.parse(startDate))
-      ) {
+      // A held or owner-occupied property has no tenant to assign. The client
+      // hides these from the tenant picker; enforce it here too so a direct
+      // API call can't attach a tenant to a non-rentable property. Legacy
+      // props with no declared use are still allowed through.
+      if (property.propertyUse === "hold" || property.propertyUse === "owner_occupied") {
         return res
           .status(400)
-          .json({ error: "First payment date can't be before the lease start date." });
+          .json({ error: "This property isn't set up for renting, so it can't have a tenant." });
       }
-      // A provided signing date must be a real date.
-      if (signatureDate && Number.isNaN(Date.parse(signatureDate))) {
-        return res.status(400).json({ error: "signatureDate must be a valid date (YYYY-MM-DD)." });
-      }
-      // Prepaid / rent-free months only make sense with a first-payment date to
-      // offset from. Without one, freeMonthsOffset has nothing to advance, so the
-      // synthetic prepaid income row gets no cycle offset and could double-count
-      // against a later real payment, and the reminder cron has no schedule to
-      // skip past. The shipping client always sends nextPaymentDate; this is the
-      // server-side contract a direct POST must also honor.
-      if (((prepaidRents ?? 0) > 0 || (rentFreePeriodMonths ?? 0) > 0) && !nextPaymentDate) {
-        return res.status(400).json({
-          error: "A first payment date is required when prepaid or rent-free months are set.",
-        });
+      // A Building is a container for its units; leasing the shell as well
+      // as each unit would double-count rent and occupancy. Buildings carry
+      // no propertyUse, so the check above lets them through — block here.
+      if (property.propertyType === "Building") {
+        return res
+          .status(400)
+          .json({ error: "Add tenants to the building's units, not the building itself." });
       }
 
+      // One user can't be both sides of the same agreement.
       try {
-        // Block agreement creation only if the owner has NO way to
-        // accept rent yet. Two payout paths qualify:
-        //   1. Stripe Connect with charges enabled (card payments via
-        //      platform).
-        //   2. Direct IBAN on the profile (bank transfer; tenants pay
-        //      out-of-band, no platform commission).
-        // We gate on connectChargesEnabled (not just connectAccountId)
-        // so a half-onboarded Connect account doesn't count. 412 + code
-        // lets the client surface the Banking prompt.
-        // Banking lives on the owner's portfolio now — agreement creation is
-        // owner-self only (mutating, no ?ownerId=), so resolve by the caller.
-        const banking = await loadPortfolioBanking(req.user!.uid);
-        const hasStripeConnect = !!banking.connectAccountId && !!banking.connectChargesEnabled;
-        const hasIbanPayout = !!banking.bankDetails?.iban;
-        // TODO: payout check is skipped when BYPASS_PAYOUT_CHECK=true (dev
-        // only) until the Banking section is working. See services/devBypass.ts.
-        if (!hasStripeConnect && !hasIbanPayout && !bypassPayoutCheck()) {
-          return res.status(412).json({
-            error: "Add a payout method before creating an agreement so your tenant can pay rent.",
-            code: "no_payment_method",
-          });
+        const existingAuth = await auth().getUserByEmail(tenantEmail);
+        if (existingAuth.uid === callerUid) {
+          return res.status(400).json({ error: "You can't add yourself as a tenant" });
         }
-
-        // Confirm the property belongs to the caller before creating
-        // anything tied to it. Cross-portfolio tenant creation isn't
-        // supported here.
-        const propRef = db().collection(COL.properties).doc(propertyId);
-        const propSnap = await propRef.get();
-        if (!propSnap.exists) {
-          return res.status(404).json({ error: "Property not found" });
-        }
-        const property = propSnap.data() as Property;
-        if (property.ownerId !== callerUid) {
-          return res.status(403).json({ error: "Not your property" });
-        }
-        // A plan downgrade can soft-deactivate (status "inactive") a property
-        // while keeping its data. Creating a lease on it would strand an
-        // invisible tenancy on a hidden property. Mirror the tenant-side
-        // approval guard: block until the owner re-upgrades / frees a slot.
-        if (property.status === "inactive") {
-          return res.status(409).json({
-            error:
-              "This property is paused under your current plan. Re-upgrade or free a slot before adding a tenant.",
-          });
-        }
-        // A held or owner-occupied property has no tenant to assign. The client
-        // hides these from the tenant picker; enforce it here too so a direct
-        // API call can't attach a tenant to a non-rentable property. Legacy
-        // props with no declared use are still allowed through.
-        if (property.propertyUse === "hold" || property.propertyUse === "owner_occupied") {
-          return res
-            .status(400)
-            .json({ error: "This property isn't set up for renting, so it can't have a tenant." });
-        }
-        // A Building is a container for its units; leasing the shell as well
-        // as each unit would double-count rent and occupancy. Buildings carry
-        // no propertyUse, so the check above lets them through — block here.
-        if (property.propertyType === "Building") {
-          return res
-            .status(400)
-            .json({ error: "Add tenants to the building's units, not the building itself." });
-        }
-
-        // One user can't be both sides of the same agreement.
-        try {
-          const existingAuth = await auth().getUserByEmail(tenantEmail);
-          if (existingAuth.uid === callerUid) {
-            return res.status(400).json({ error: "You can't add yourself as a tenant" });
-          }
-        } catch (err: unknown) {
-          const e = err as { code?: string };
-          if (e?.code !== "auth/user-not-found") throw err;
-        }
-
-        // Resolve the tenant's Firebase Auth account: ONLY link if one
-        // already exists for this email. We DO NOT pre-create accounts
-        // on arbitrary emails — that path used to return a password-
-        // reset link to the OWNER, who could then take over the
-        // victim's email entirely. If the tenant doesn't have an Nuleeo
-        // account yet, the tenancy is stored with userId=null +
-        // status="invited". When the real tenant signs up at
-        // app.oliowallet.com, /api/me auto-links pending tenancies by
-        // email — see the linking block at the top of that handler.
-        let tenantUid: string | undefined;
-        try {
-          const existing = await auth().getUserByEmail(tenantEmail);
-          tenantUid = existing.uid;
-        } catch (err: unknown) {
-          const e = err as { code?: string };
-          if (e?.code !== "auth/user-not-found") throw err;
-          // Leave tenantUid undefined. No Firebase Auth account is
-          // created for the victim's email — they keep full control of
-          // signup.
-        }
-
-        // Compute the agreement's endDate from startDate + duration.
-        // We approximate by adding calendar months; good enough for
-        // surfacing in the UI and matches what the owner explicitly
-        // chose.
-        // Use the shared month-end-clamping helper, not a naive setUTCMonth
-        // (which overflows: 2025-01-31 + 1mo → Mar 03 instead of Feb 28).
-        const endDate = advanceMonths(startDate, rentalDurationMonths);
-
-        // Total rent across the lease window (rent × months).
-        const agreementValue = rentAmount * Math.max(1, Math.floor(rentalDurationMonths));
-
-        const now = new Date().toISOString();
-        // Deterministic doc ids derived from a stable key (owner +
-        // property + tenant email + startDate) so a double-submit by
-        // the same form (slow network → user clicks Save twice, or
-        // two tabs open) creates ONE pair of docs, not two duplicates.
-        // The transaction below treats existence as a no-op and
-        // returns the existing rows.
-        const dedupeKey = `${callerUid}_${propertyId}_${tenantEmail}_${startDate}`;
-        const dedupeHash = createHash("sha256").update(dedupeKey).digest("hex").slice(0, 24);
-        const tenantRef = db().collection(COL.tenants).doc(`agr_${dedupeHash}`);
-        const agreementRef = db().collection(COL.agreements).doc(`agr_${dedupeHash}`);
-
-        // Guard against double-occupancy: a property can hold only one live
-        // tenancy at a time. Refuse to create a second one when the property
-        // already has an active tenant OR an outstanding (pending/invited)
-        // invite. The deterministic dedupe id means re-submitting the SAME
-        // invite is idempotent (handled by the transaction below), so exclude
-        // our own dedupe doc from the check. The race-proof gate lives in POST
-        // /api/tenant/agreements/:id/respond (re-checked inside its txn); this
-        // is the early, friendly 409 for the common "owner adds a 2nd tenant".
-        const BLOCKING_TENANCY_STATUSES = ["active", "pending", "invited"];
-        const existingTenancies = await db()
-          .collection(COL.tenants)
-          .where("propertyId", "==", propertyId)
-          .get();
-        const hasBlockingTenancy = existingTenancies.docs.some(
-          (d) =>
-            d.id !== tenantRef.id &&
-            BLOCKING_TENANCY_STATUSES.includes((d.data() as Tenant).status),
-        );
-        if (hasBlockingTenancy) {
-          return res.status(409).json({
-            error:
-              "This property already has a tenant or a pending invite. End the current tenancy or cancel the invite before adding another.",
-          });
-        }
-
-        // Owner-created properties don't always have a separate Unit
-        // row, so we reuse the propertyId as unitId. Matches the
-        // convention noted in the admin users-list endpoint.
-        const unitId = propertyId;
-
-        // Stamp the stable portfolio id on both records so they're keyed to
-        // the portfolio (which survives an owner transfer). Resolved BEFORE
-        // the create transaction below — ensurePortfolio runs its own
-        // transaction and can't nest inside another one.
-        const portfolio = await ensurePortfolio(callerUid);
-        const entityId = companyEntityIdOf(property);
-
-        const tenantDoc: Tenant = {
-          id: tenantRef.id,
-          userId: tenantUid,
-          name: tenantName ?? tenantEmail,
-          ...(tenantPhone ? { phone: tenantPhone } : {}),
-          email: tenantEmail,
-          unitId,
-          propertyId,
-          ownerId: callerUid,
-          portfolioId: portfolio.id,
-          ...(entityId ? { entityId } : {}),
-          rentAmount,
-          status: tenantUid ? "pending" : "invited",
-          ...(effectiveNextPaymentDate ? { nextPayment: effectiveNextPaymentDate } : {}),
-          ...(sendInvite ? { invitedAt: now } : { inviteSkipped: true }),
-          createdAt: now,
-        };
-
-        const indexation: AgreementIndexation | undefined = cpiType
-          ? {
-              type: cpiType,
-              ...(ownerIndexation !== undefined ? { rate: ownerIndexation } : {}),
-              ...(indexationDelay !== undefined ? { delayMonths: indexationDelay } : {}),
-              frequency: indexationFrequency,
-              // Seed the auto-application tracking so the indexation sweep can
-              // pick this lease up. baseRent anchors the audit trail; the
-              // first effective date is anchor(signing) + delayMonths, rolled
-              // to the next not-yet-passed step for backdated leases.
-              baseRent: rentAmount,
-              appliedSteps: 0,
-            }
-          : undefined;
-
-        const agreementDoc: Agreement = {
-          id: agreementRef.id,
-          tenantId: tenantRef.id,
-          unitId,
-          propertyId,
-          ownerId: callerUid,
-          portfolioId: portfolio.id,
-          ...(entityId ? { entityId } : {}),
-          agreementValue,
-          startDate,
-          endDate,
-          // Awaiting the tenant's in-app approval. The tenant flips this to
-          // "active" (or "declined") via POST /api/tenant/agreements/:id/respond.
-          // Both owner + tenant agreement reads show every status except the
-          // reserved "draft", so this lease is visible to both sides at once —
-          // previously it was created as "draft" and silently hidden everywhere.
-          status: "pending_tenant",
-          createdAt: now,
-          ...(signatureDate ? { signatureDate, signedAt: signatureDate } : {}),
-          ...(effectiveNextPaymentDate ? { nextPaymentDate: effectiveNextPaymentDate } : {}),
-          ...(paymentDayOfMonth !== undefined ? { paymentDayOfMonth } : {}),
-          ...(prepaidRents !== undefined ? { prepaidRents } : {}),
-          // Freeze the prepaid total at the rate paid up front so the synthetic
-          // activity row doesn't retroactively inflate after a later indexation.
-          ...(prepaidRents && prepaidRents > 0
-            ? { prepaidRentAmount: Math.round(rentAmount * prepaidRents) }
-            : {}),
-          ...(rentFreePeriodMonths !== undefined ? { rentFreePeriodMonths } : {}),
-          paymentFrequency,
-          rentalDurationMonths,
-          ...(noticePeriodMonths !== undefined ? { noticePeriodMonths } : {}),
-          autoRenewal,
-          // Only meaningful for "fixed" renewals — the term each renewal adds.
-          ...(autoRenewal === "fixed" && fixedRenewalMonths !== undefined
-            ? { fixedRenewalMonths }
-            : {}),
-          monthlyRent: rentAmount,
-          ...(endReminderDate ? { endReminderDate } : {}),
-          deposit,
-          ...(indexation ? { indexation } : {}),
-          ...(termsAndConditions ? { termsAndConditions } : {}),
-        };
-
-        // Now the agreement (with its signing/start dates) exists, derive the
-        // first increase date. Done here rather than inline so it reuses the
-        // exact anchor precedence the sweep + migration use. Only seed when the
-        // clause will actually index — a fixed/custom clause with no positive
-        // rate is a no-op the sweep skips, so seeding it just renders a phantom
-        // "Next Increase" the engine never acts on (CPI / rate-less custom DO
-        // index — the owner is flagged to set rent by hand).
-        if (agreementDoc.indexation) {
-          const i = agreementDoc.indexation;
-          const willIndex =
-            i.type === "cpi" || i.type === "custom" || (typeof i.rate === "number" && i.rate > 0);
-          if (willIndex) {
-            const seeded = nextIncreaseDateOnOrAfter(agreementDoc, now);
-            if (seeded) i.nextIncreaseDate = seeded;
-          }
-        }
-
-        // Atomic create-or-no-op via transaction. Two near-simultaneous
-        // submits (slow network → double-click; two tabs open) both
-        // hit the existence check first; the loser sees the winner's
-        // tenant doc and skips the write (idempotent). The unique
-        // deterministic doc id (derived above from owner+property+
-        // email+startDate) makes this work without collision risk.
-        let alreadyExisted = false;
-        let blockedByOccupancy = false;
-        await db().runTransaction(async (t) => {
-          const existing = await t.get(tenantRef);
-          if (existing.exists) {
-            alreadyExisted = true;
-            return;
-          }
-          // Race-proof double-occupancy gate. The pre-check above is a friendly
-          // early 409, but two concurrent invites for the SAME property with
-          // DIFFERENT emails have different dedupe ids, so neither pre-check sees
-          // the other's not-yet-committed tenancy. Re-read the property's
-          // tenancies inside the txn: if a blocking one exists (or a racing
-          // sibling commits first), Firestore's query-conflict detection aborts +
-          // retries the loser, which then sees the winner and bails. (All reads
-          // precede writes, as Firestore requires.)
-          const blockingSnap = await t.get(
-            db().collection(COL.tenants).where("propertyId", "==", propertyId),
-          );
-          if (
-            blockingSnap.docs.some(
-              (d) =>
-                d.id !== tenantRef.id &&
-                BLOCKING_TENANCY_STATUSES.includes((d.data() as Tenant).status),
-            )
-          ) {
-            blockedByOccupancy = true;
-            return;
-          }
-          t.set(tenantRef, tenantDoc);
-          t.set(agreementRef, agreementDoc);
-        });
-        if (blockedByOccupancy) {
-          return res.status(409).json({
-            error:
-              "This property already has a tenant or a pending invite. End the current tenancy or cancel the invite before adding another.",
-          });
-        }
-
-        // Notify the tenant that their landlord sent them a lease that's
-        // awaiting their approval. The lease lands in status
-        // "pending_tenant"; the tenant approves/declines it in-app — from
-        // the header bell or the Agreements page — via POST
-        // /api/tenant/agreements/:id/respond. Gate both channels on first-
-        // create — a double-submit shouldn't double-notify the tenant.
-        if (!alreadyExisted) {
-          const label = propertyLabel(property);
-          const ownerName =
-            [req.user!.profile?.firstName ?? "", req.user!.profile?.lastName ?? ""]
-              .join(" ")
-              .trim() ||
-            req.user!.email ||
-            "Your landlord";
-
-          // OneSignal push reaches existing tenants only — the invite-
-          // link case (tenantUid undefined) silently skips because
-          // there's no subscription to push to. Deep-links straight to the
-          // agreements list where the approve/decline buttons live.
-          if (tenantUid) {
-            await notifyUser({
-              externalUserId: tenantUid,
-              category: "propertyActivity",
-              title: "New lease to review",
-              message: `${ownerName} sent you a lease for ${label}. Open Nuleeo to approve or decline it.`,
-              url: "https://app.oliowallet.com/tenant/agreements",
-            });
-          }
-
-          // Transactional email reaches both cases: existing tenants
-          // get it as a second channel; new emails (no Nuleeo account
-          // yet) get it as the ONLY channel, with copy that points
-          // them at signup. No credentialed link is included — the
-          // recipient self-serves at app.oliowallet.com and /api/me
-          // auto-links the pending tenancy by email match. Best-
-          // effort: Resend hiccups don't break the agreement write.
-          // Add asset lets the owner opt out (sendInvite:false) and invite
-          // the tenant later from Tenants.
-          if (sendInvite)
-            await sendTenantAgreementInviteEmail({
-              email: tenantEmail,
-              ownerName,
-              propertyLabel: label,
-              hasAccount: !!tenantUid,
-            }).catch((err) => {
-              logError("agreement.invite-email-failed", err, {
-                tenantEmail,
-                propertyId,
-              });
-            });
-        }
-
-        // No inviteLink in response — see security comment above. The
-        // tenant either already had an account (we linked it) or will
-        // sign up at app.oliowallet.com on their own and get linked by
-        // /api/me via email match.
-        res.status(201).json({
-          inviteLink: null,
-          tenantId: tenantRef.id,
-          agreementId: agreementRef.id,
-        });
       } catch (err: unknown) {
-        res.status(500).json({ error: errMsg(err, "Failed to create agreement") });
+        const e = err as { code?: string };
+        if (e?.code !== "auth/user-not-found") throw err;
       }
-    },
-  );
+
+      // Resolve the tenant's Firebase Auth account: ONLY link if one
+      // already exists for this email. We DO NOT pre-create accounts
+      // on arbitrary emails — that path used to return a password-
+      // reset link to the OWNER, who could then take over the
+      // victim's email entirely. If the tenant doesn't have an Nuleeo
+      // account yet, the tenancy is stored with userId=null +
+      // status="invited". When the real tenant signs up at
+      // app.oliowallet.com, /api/me auto-links pending tenancies by
+      // email — see the linking block at the top of that handler.
+      let tenantUid: string | undefined;
+      try {
+        const existing = await auth().getUserByEmail(tenantEmail);
+        tenantUid = existing.uid;
+      } catch (err: unknown) {
+        const e = err as { code?: string };
+        if (e?.code !== "auth/user-not-found") throw err;
+        // Leave tenantUid undefined. No Firebase Auth account is
+        // created for the victim's email — they keep full control of
+        // signup.
+      }
+
+      // Compute the agreement's endDate from startDate + duration.
+      // We approximate by adding calendar months; good enough for
+      // surfacing in the UI and matches what the owner explicitly
+      // chose.
+      // Use the shared month-end-clamping helper, not a naive setUTCMonth
+      // (which overflows: 2025-01-31 + 1mo → Mar 03 instead of Feb 28).
+      const endDate = advanceMonths(startDate, rentalDurationMonths);
+
+      // Total rent across the lease window (rent × months).
+      const agreementValue = rentAmount * Math.max(1, Math.floor(rentalDurationMonths));
+
+      const now = new Date().toISOString();
+      // Deterministic doc ids derived from a stable key (owner +
+      // property + tenant email + startDate) so a double-submit by
+      // the same form (slow network → user clicks Save twice, or
+      // two tabs open) creates ONE pair of docs, not two duplicates.
+      // The transaction below treats existence as a no-op and
+      // returns the existing rows.
+      const dedupeKey = `${callerUid}_${propertyId}_${tenantEmail}_${startDate}`;
+      const dedupeHash = createHash("sha256").update(dedupeKey).digest("hex").slice(0, 24);
+      const tenantRef = db().collection(COL.tenants).doc(`agr_${dedupeHash}`);
+      const agreementRef = db().collection(COL.agreements).doc(`agr_${dedupeHash}`);
+
+      // Guard against double-occupancy: a property can hold only one live
+      // tenancy at a time. Refuse to create a second one when the property
+      // already has an active tenant OR an outstanding (pending/invited)
+      // invite. The deterministic dedupe id means re-submitting the SAME
+      // invite is idempotent (handled by the transaction below), so exclude
+      // our own dedupe doc from the check. The race-proof gate lives in POST
+      // /api/tenant/agreements/:id/respond (re-checked inside its txn); this
+      // is the early, friendly 409 for the common "owner adds a 2nd tenant".
+      const BLOCKING_TENANCY_STATUSES = ["active", "pending", "invited"];
+      const existingTenancies = await db()
+        .collection(COL.tenants)
+        .where("propertyId", "==", propertyId)
+        .get();
+      const hasBlockingTenancy = existingTenancies.docs.some(
+        (d) =>
+          d.id !== tenantRef.id && BLOCKING_TENANCY_STATUSES.includes((d.data() as Tenant).status),
+      );
+      if (hasBlockingTenancy) {
+        return res.status(409).json({
+          error:
+            "This property already has a tenant or a pending invite. End the current tenancy or cancel the invite before adding another.",
+        });
+      }
+
+      // Owner-created properties don't always have a separate Unit
+      // row, so we reuse the propertyId as unitId. Matches the
+      // convention noted in the admin users-list endpoint.
+      const unitId = propertyId;
+
+      // Stamp the stable portfolio id on both records so they're keyed to
+      // the portfolio (which survives an owner transfer). Resolved BEFORE
+      // the create transaction below — ensurePortfolio runs its own
+      // transaction and can't nest inside another one.
+      const portfolio = await ensurePortfolio(callerUid);
+      const entityId = companyEntityIdOf(property);
+
+      const tenantDoc: Tenant = {
+        id: tenantRef.id,
+        userId: tenantUid,
+        name: tenantName ?? tenantEmail,
+        ...(tenantPhone ? { phone: tenantPhone } : {}),
+        email: tenantEmail,
+        unitId,
+        propertyId,
+        ownerId: callerUid,
+        portfolioId: portfolio.id,
+        ...(entityId ? { entityId } : {}),
+        rentAmount,
+        status: tenantUid ? "pending" : "invited",
+        ...(effectiveNextPaymentDate ? { nextPayment: effectiveNextPaymentDate } : {}),
+        ...(sendInvite ? { invitedAt: now } : { inviteSkipped: true }),
+        createdAt: now,
+      };
+
+      const indexation: AgreementIndexation | undefined = cpiType
+        ? {
+            type: cpiType,
+            ...(ownerIndexation !== undefined ? { rate: ownerIndexation } : {}),
+            ...(indexationDelay !== undefined ? { delayMonths: indexationDelay } : {}),
+            frequency: indexationFrequency,
+            // Seed the auto-application tracking so the indexation sweep can
+            // pick this lease up. baseRent anchors the audit trail; the
+            // first effective date is anchor(signing) + delayMonths, rolled
+            // to the next not-yet-passed step for backdated leases.
+            baseRent: rentAmount,
+            appliedSteps: 0,
+          }
+        : undefined;
+
+      const agreementDoc: Agreement = {
+        id: agreementRef.id,
+        tenantId: tenantRef.id,
+        unitId,
+        propertyId,
+        ownerId: callerUid,
+        portfolioId: portfolio.id,
+        ...(entityId ? { entityId } : {}),
+        agreementValue,
+        startDate,
+        endDate,
+        // Awaiting the tenant's in-app approval. The tenant flips this to
+        // "active" (or "declined") via POST /api/tenant/agreements/:id/respond.
+        // Both owner + tenant agreement reads show every status except the
+        // reserved "draft", so this lease is visible to both sides at once —
+        // previously it was created as "draft" and silently hidden everywhere.
+        status: "pending_tenant",
+        createdAt: now,
+        ...(signatureDate ? { signatureDate, signedAt: signatureDate } : {}),
+        ...(effectiveNextPaymentDate ? { nextPaymentDate: effectiveNextPaymentDate } : {}),
+        ...(paymentDayOfMonth !== undefined ? { paymentDayOfMonth } : {}),
+        ...(prepaidRents !== undefined ? { prepaidRents } : {}),
+        // Freeze the prepaid total at the rate paid up front so the synthetic
+        // activity row doesn't retroactively inflate after a later indexation.
+        ...(prepaidRents && prepaidRents > 0
+          ? { prepaidRentAmount: Math.round(rentAmount * prepaidRents) }
+          : {}),
+        ...(rentFreePeriodMonths !== undefined ? { rentFreePeriodMonths } : {}),
+        paymentFrequency,
+        rentalDurationMonths,
+        ...(noticePeriodMonths !== undefined ? { noticePeriodMonths } : {}),
+        autoRenewal,
+        // Only meaningful for "fixed" renewals — the term each renewal adds.
+        ...(autoRenewal === "fixed" && fixedRenewalMonths !== undefined
+          ? { fixedRenewalMonths }
+          : {}),
+        monthlyRent: rentAmount,
+        ...(endReminderDate ? { endReminderDate } : {}),
+        deposit,
+        ...(indexation ? { indexation } : {}),
+        ...(termsAndConditions ? { termsAndConditions } : {}),
+      };
+
+      // Now the agreement (with its signing/start dates) exists, derive the
+      // first increase date. Done here rather than inline so it reuses the
+      // exact anchor precedence the sweep + migration use. Only seed when the
+      // clause will actually index — a fixed/custom clause with no positive
+      // rate is a no-op the sweep skips, so seeding it just renders a phantom
+      // "Next Increase" the engine never acts on (CPI / rate-less custom DO
+      // index — the owner is flagged to set rent by hand).
+      if (agreementDoc.indexation) {
+        const i = agreementDoc.indexation;
+        const willIndex =
+          i.type === "cpi" || i.type === "custom" || (typeof i.rate === "number" && i.rate > 0);
+        if (willIndex) {
+          const seeded = nextIncreaseDateOnOrAfter(agreementDoc, now);
+          if (seeded) i.nextIncreaseDate = seeded;
+        }
+      }
+
+      // Atomic create-or-no-op via transaction. Two near-simultaneous
+      // submits (slow network → double-click; two tabs open) both
+      // hit the existence check first; the loser sees the winner's
+      // tenant doc and skips the write (idempotent). The unique
+      // deterministic doc id (derived above from owner+property+
+      // email+startDate) makes this work without collision risk.
+      let alreadyExisted = false;
+      let blockedByOccupancy = false;
+      await db().runTransaction(async (t) => {
+        const existing = await t.get(tenantRef);
+        if (existing.exists) {
+          alreadyExisted = true;
+          return;
+        }
+        // Race-proof double-occupancy gate. The pre-check above is a friendly
+        // early 409, but two concurrent invites for the SAME property with
+        // DIFFERENT emails have different dedupe ids, so neither pre-check sees
+        // the other's not-yet-committed tenancy. Re-read the property's
+        // tenancies inside the txn: if a blocking one exists (or a racing
+        // sibling commits first), Firestore's query-conflict detection aborts +
+        // retries the loser, which then sees the winner and bails. (All reads
+        // precede writes, as Firestore requires.)
+        const blockingSnap = await t.get(
+          db().collection(COL.tenants).where("propertyId", "==", propertyId),
+        );
+        if (
+          blockingSnap.docs.some(
+            (d) =>
+              d.id !== tenantRef.id &&
+              BLOCKING_TENANCY_STATUSES.includes((d.data() as Tenant).status),
+          )
+        ) {
+          blockedByOccupancy = true;
+          return;
+        }
+        t.set(tenantRef, tenantDoc);
+        t.set(agreementRef, agreementDoc);
+      });
+      if (blockedByOccupancy) {
+        return res.status(409).json({
+          error:
+            "This property already has a tenant or a pending invite. End the current tenancy or cancel the invite before adding another.",
+        });
+      }
+
+      // Notify the tenant that their landlord sent them a lease that's
+      // awaiting their approval. The lease lands in status
+      // "pending_tenant"; the tenant approves/declines it in-app — from
+      // the header bell or the Agreements page — via POST
+      // /api/tenant/agreements/:id/respond. Gate both channels on first-
+      // create — a double-submit shouldn't double-notify the tenant.
+      if (!alreadyExisted) {
+        const label = propertyLabel(property);
+        const ownerName =
+          [req.user!.profile?.firstName ?? "", req.user!.profile?.lastName ?? ""]
+            .join(" ")
+            .trim() ||
+          req.user!.email ||
+          "Your landlord";
+
+        // OneSignal push reaches existing tenants only — the invite-
+        // link case (tenantUid undefined) silently skips because
+        // there's no subscription to push to. Deep-links straight to the
+        // agreements list where the approve/decline buttons live.
+        if (tenantUid) {
+          await notifyUser({
+            externalUserId: tenantUid,
+            category: "propertyActivity",
+            title: "New lease to review",
+            message: `${ownerName} sent you a lease for ${label}. Open Nuleeo to approve or decline it.`,
+            url: "https://app.oliowallet.com/tenant/agreements",
+          });
+        }
+
+        // Transactional email reaches both cases: existing tenants
+        // get it as a second channel; new emails (no Nuleeo account
+        // yet) get it as the ONLY channel, with copy that points
+        // them at signup. No credentialed link is included — the
+        // recipient self-serves at app.oliowallet.com and /api/me
+        // auto-links the pending tenancy by email match. Best-
+        // effort: Resend hiccups don't break the agreement write.
+        // Add asset lets the owner opt out (sendInvite:false) and invite
+        // the tenant later from Tenants.
+        if (sendInvite)
+          await sendTenantAgreementInviteEmail({
+            email: tenantEmail,
+            ownerName,
+            propertyLabel: label,
+            hasAccount: !!tenantUid,
+          }).catch((err) => {
+            logError("agreement.invite-email-failed", err, {
+              tenantEmail,
+              propertyId,
+            });
+          });
+      }
+
+      // No inviteLink in response — see security comment above. The
+      // tenant either already had an account (we linked it) or will
+      // sign up at app.oliowallet.com on their own and get linked by
+      // /api/me via email match.
+      res.status(201).json({
+        inviteLink: null,
+        tenantId: tenantRef.id,
+        agreementId: agreementRef.id,
+      });
+    } catch (err: unknown) {
+      res.status(500).json({ error: errMsg(err, "Failed to create agreement") });
+    }
+  });
 
   // PATCH /api/owner/agreements/:id — edit the core lease terms (monthly
   // rent, deposit, start/end dates) of an existing agreement. Owner-self

@@ -43,6 +43,7 @@ import {
 import { Switch } from "@ui/components/ui/switch";
 import { ResponsiveDrawer } from "@ui/components/common/ResponsiveDrawer";
 import { PricingModal } from "@ui/components/common/PricingModal";
+import { OWNER_PLAN_CHECKS_ENABLED } from "@shared/ownerPlanChecks";
 import { BankingSection } from "@ui/components/owner/BankingSection";
 import { ProfileSettingsForm } from "@ui/components/common/ProfileSettingsForm";
 import { DeleteAccountSection } from "@ui/components/common/DeleteAccountSection";
@@ -1392,7 +1393,7 @@ export function ProfileDrawer({
                 </div>
               )}
 
-              {role === "owner" && (
+              {OWNER_PLAN_CHECKS_ENABLED && role === "owner" && (
                 <div className="bg-card rounded-3xl p-4 shadow-sm border border-border">
                   <div className="flex items-center justify-between">
                     <div>

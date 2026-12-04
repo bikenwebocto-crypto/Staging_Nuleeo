@@ -37,8 +37,6 @@ import { PricingModal } from "@ui/components/common/PricingModal";
 import { useConfirm } from "@ui/components/common/ConfirmDialog";
 import { useToast } from "@ui/hooks/use-toast";
 import { apiRequest, parseApiError } from "@ui/lib/queryClient";
-import { usePlan } from "@ui/lib/usePlan";
-import { useCanOwnerPlan, usePrivileges } from "@ui/lib/usePrivileges";
 import { cn } from "@ui/lib/utils";
 import type { Project, PropertyType } from "@shared/firestore-schema";
 import {
@@ -170,15 +168,6 @@ export default function AddAssetPage() {
   const [market, setMarket] = useState("");
   const [use, setUse] = useState<RentalUse>("long_term");
   const [withTenant, setWithTenant] = useState(true);
-  // Mirrors the server gate on POST /api/owner/agreements. A new property is
-  // always the caller's own, so it's the caller's plan that counts.
-  const { plan, loading: planLoading } = usePlan();
-  const { loading: privilegesLoading } = usePrivileges();
-  const canPlan = useCanOwnerPlan(plan);
-  const tenantBlocked =
-    !planLoading &&
-    !privilegesLoading &&
-    !(canPlan("tenants.invite") && canPlan("contracts.create"));
   const [t, setT] = useState({
     name: "",
     email: "",
@@ -245,7 +234,7 @@ export default function AddAssetPage() {
         ["market", market],
       ] as const)
         if (v && (parseMoney(v) ?? -1) < 0) e[k] = "Enter a valid amount.";
-      if (!isBuilding && use === "long_term" && withTenant && !tenantBlocked) {
+      if (!isBuilding && use === "long_term" && withTenant) {
         if (!t.name.trim()) e.tenantName = "Enter the tenant's name.";
         if (!EMAIL_RE.test(t.email.trim())) e.email = "Enter a valid email address.";
         if (!((parseMoney(t.rent) ?? 0) > 0)) e.rent = "Enter the monthly rent.";
@@ -407,7 +396,7 @@ export default function AddAssetPage() {
       } catch {
         failures.push("use");
       }
-      if (use === "long_term" && withTenant && !tenantBlocked) {
+      if (use === "long_term" && withTenant) {
         const rent = parseMoney(t.rent) ?? 0;
         try {
           await createAgreement.mutateAsync({
@@ -949,19 +938,7 @@ export default function AddAssetPage() {
                             : "Private use by you or your family. No rent is tracked."}
                       </p>
 
-                      {use === "long_term" && tenantBlocked ? (
-                        <p className="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
-                          Your plan doesn&apos;t include adding tenants. You can still save the
-                          property.{" "}
-                          <button
-                            type="button"
-                            onClick={() => setPricingOpen(true)}
-                            className="font-medium underline"
-                          >
-                            View plans
-                          </button>
-                        </p>
-                      ) : use === "long_term" && withTenant ? (
+                      {use === "long_term" && withTenant ? (
                         <section className="space-y-3 rounded-[24px] bg-[#111618] p-4 text-[#F4F4F2]">
                           <div className="flex items-center justify-between">
                             <h3 className="text-sm font-semibold">Add tenant (optional)</h3>

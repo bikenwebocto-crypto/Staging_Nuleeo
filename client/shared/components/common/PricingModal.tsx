@@ -10,6 +10,7 @@ import { usePrivileges } from "@ui/lib/usePrivileges";
 import { useBillingScope } from "@ui/lib/billingScope";
 import { apiRequest } from "@ui/lib/queryClient";
 import type { OwnerPlanKey, OwnerPlanPrivilegeKey } from "@shared/firestore-schema";
+import { OWNER_PLAN_CHECKS_ENABLED } from "@shared/ownerPlanChecks";
 
 interface PricingModalProps {
   open: boolean;
@@ -57,7 +58,12 @@ function formatMoney(amount: number | null | undefined): string {
   return `€${amount.toFixed(2)}`;
 }
 
-export function PricingModal({ open, onOpenChange }: PricingModalProps) {
+// With plan checks off there is nothing to buy, so no caller can open pricing.
+export function PricingModal(props: PricingModalProps) {
+  return OWNER_PLAN_CHECKS_ENABLED ? <PricingDrawer {...props} /> : null;
+}
+
+function PricingDrawer({ open, onOpenChange }: PricingModalProps) {
   const { plan, refreshPlan } = usePlan();
   const { plans: pricedPlans } = useProducts();
   const { config: labelsConfig } = usePlanLabels();
